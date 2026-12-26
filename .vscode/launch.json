@@ -1,0 +1,16 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "Debug ion",
+			"type": "cppvsdbg",
+			"request": "launch",
+			"program": "${workspaceFolder}/zig-out/bin/ion.exe",
+			"args": [ ],
+			"cwd": "${workspaceFolder}",
+			"stopAtEntry": false,
+			"preLaunchTask": "build",
+			"console": "integratedTerminal"
+		}
+	]
+}

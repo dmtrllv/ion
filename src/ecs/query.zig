@@ -1,9 +1,10 @@
 const std = @import("std");
 
+const ComponentId = @import("component.zig").ComponentId;
+
 const validatePOD = @import("utils").types.validatePOD;
 
 pub const QueryMarker = opaque {};
-pub const ComponentId = u64;
 
 fn ComponentPointers(comptime Components: anytype) type {
     var types: [Components.len]type = undefined;
@@ -17,14 +18,15 @@ fn ComponentPointers(comptime Components: anytype) type {
 
 pub fn Query(comptime Components: anytype) type {
     inline for (Components) |Component| {
-        validatePOD(Component);
+        if (@typeInfo(Component) != .pointer)
+            @compileError("Query components must be pointers!");
+
+        validatePOD(@typeInfo(Component).pointer.child);
     }
 
     return struct {
         pub const query_marker = QueryMarker;
         pub const component_types = Components;
-
-        components: ComponentPointers(Components),
     };
 }
 
@@ -33,7 +35,7 @@ const QueryComponent = struct {
     mutable: bool,
 };
 
-const QueryInfo = struct {
+pub const QueryInfo = struct {
     components: std.ArrayList(QueryComponent) = .empty,
 };
 

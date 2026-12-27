@@ -1,24 +1,29 @@
 const std = @import("std");
 const Io = std.Io;
 
-const Console = @import("utils").Console;
 const App = @import("ecs").App;
 const Query = @import("ecs").Query;
+const Schedule = @import("ecs").Schedule;
 
-const Transform = struct {};
+const Vec3 = struct {
+    x: f32,
+    y: f32,
+    z: f32,
+};
+
+const Transform = struct {
+    position: Vec3,
+    rotation: Vec3,
+    scale: Vec3,
+};
 
 const Velocity = struct {};
 
-fn update(_: Query(.{ Transform, Velocity })) void {
-    // todo
-}
+fn update_velocity(_: Query(.{ *Transform, *const Velocity })) void {}
 
-pub fn main(init: std.process.Init) !void {
-    const console = Console.init(init.io);
+pub fn main() !void {
+    var app = App.init(std.heap.page_allocator);
+    defer app.deinit();
 
-    try console.println("Hello!", .{});
-
-    var app = App.init("Test");
-
-    app.register(update);
+    try app.register(Schedule.Update.main(), update_velocity);
 }

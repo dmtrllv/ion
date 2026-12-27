@@ -1,3 +1,5 @@
+const std = @import("std");
+
 pub fn validatePOD(comptime T: type) void {
     if (@typeInfo(T) != .@"struct")
         @compileError("POD components can only be a struct!");
@@ -50,4 +52,20 @@ pub fn isFnPointer(comptime T: type) bool {
         return false;
 
     return @typeInfo(info.pointer.child) == .@"fn";
+}
+
+fn FunctionName(comptime function: anytype) type {
+    return struct {
+        const value = function;
+    };
+}
+
+pub fn getFunctionName(comptime function: anytype) []const u8 {
+    const name = @typeName(FunctionName(function));
+
+    var it = std.mem.splitSequence(u8, name, ".FunctionName((function '");
+    _ = it.first();
+
+    const rest = it.next().?;
+    return rest[0 .. rest.len - 3];
 }

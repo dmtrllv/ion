@@ -39,10 +39,7 @@ pub fn build(b: *std.Build) void {
     }).module("vulkan-zig");
 
     exe.root_module.addImport("vulkan", vulkan);
-    exe.root_module.addLibraryPath(.{
-        .cwd_relative = "C:/VulkanSDK/1.4.370.0/Lib",
-    });
-    exe.root_module.linkSystemLibrary("vulkan-1", .{});
+    exe.root_module.linkSystemLibrary("vulkan", .{});
 
     b.installArtifact(exe);
 

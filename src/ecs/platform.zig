@@ -19,7 +19,7 @@ pub fn Platform(comptime impl: type) type {
         }
 
         pub fn run(self: *Self, app: anytype) !void {
-            self.implementation.run(app);
+            return self.implementation.run(app);
         }
     };
 }

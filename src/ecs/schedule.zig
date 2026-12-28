@@ -39,7 +39,7 @@ pub const SchedulePhase = enum {
     Main,
     Post,
 
-    pub const count = @typeInfo(SchedulePhase).@"enum".fields.len;
+    pub const count = @typeInfo(SchedulePhase).@"enum".field_names.len;
 };
 
 pub fn SchedulePoint(comptime Ordering: type) type {

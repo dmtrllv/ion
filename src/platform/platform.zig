@@ -3,11 +3,12 @@ const glfw = @import("zglfw");
 
 const Platform = @import("ecs").Platform;
 const PlatformConfig = @import("ecs").PlatformConfig;
-const Resource = @import("ecs").Resource;
-const App = @import("ecs").App;
 const Schedule = @import("ecs").Schedule;
 
+const ThreadPool = @import("thread_pool.zig").ThreadPool;
 const Input = @import("input.zig").Input;
+const ExecutionGraph = @import("execution_graph.zig").ExecutionGraph;
+const Time = @import("time.zig").Time;
 
 pub const GlfwPlatform = struct {
     pub const GlfwConfig = struct {
@@ -51,17 +52,23 @@ pub const GlfwPlatform = struct {
 
         const threads = glfwConfig.threads orelse GlfwConfig.defaultThreadCount();
 
+        _ = try app.register(Schedule.Start.pre(.{}), Time.start);
+        _ = try app.register(Schedule.Update.pre(.{}), Time.update);
+
         return .{
             .window = window,
             .input = try app.registerResource(Input),
-            .threadPool = try ThreadPool.init(app.allocator(), threads),
+            .threadPool = try ThreadPool.init(app.ioContext(), app.allocator(), threads),
         };
     }
 
     pub fn deinit(self: *GlfwPlatform) void {
+        self.threadPool.deinit();
+
         if (self.window) |w| {
             w.destroy();
         }
+
         GlfwPlatform._recording_buffer = null;
         glfw.terminate();
     }
@@ -81,61 +88,32 @@ pub const GlfwPlatform = struct {
         }
     }
 
-    pub fn run(_: *GlfwPlatform, _: anytype) void {
-        // TODO: create the execution graph
-        //const window = self.window orelse return;
+    pub fn run(self: *GlfwPlatform, app: anytype) !void {
+        var graph = try ExecutionGraph.init(app);
 
-        //try app.executeSchedule(Schedule.Init.pre());
-        //try app.executeSchedule(Schedule.Init.main());
-        //try app.executeSchedule(Schedule.Init.post());
+        const allocator = app.allocator();
 
-        //try app.executeSchedule(Schedule.Start.pre());
-        //try app.executeSchedule(Schedule.Start.main());
-        //try app.executeSchedule(Schedule.Start.post());
+        try graph.execute(.Init, .Pre, &self.threadPool, allocator);
+        try graph.execute(.Init, .Main, &self.threadPool, allocator);
+        try graph.execute(.Init, .Post, &self.threadPool, allocator);
 
-        //while (!window.shouldClose()) {
-        //    GlfwPlatform._recording_buffer = self.input.swap();
-        //    glfw.pollEvents();
+        const window = self.window orelse return;
 
-        //    try app.executeSchedule(Schedule.Update.pre());
-        //    try app.executeSchedule(Schedule.Update.main());
-        //    try app.executeSchedule(Schedule.Update.post());
+        while (!window.shouldClose()) {
+            GlfwPlatform._recording_buffer = self.input.swap();
+            glfw.pollEvents();
 
-        //    try app.executeSchedule(Schedule.Render.pre());
-        //    try app.executeSchedule(Schedule.Render.main());
-        //    try app.executeSchedule(Schedule.Render.post());
-        //}
+            try graph.execute(.Update, .Pre, &self.threadPool, allocator);
+            try graph.execute(.Update, .Main, &self.threadPool, allocator);
+            try graph.execute(.Update, .Post, &self.threadPool, allocator);
 
-        //try app.executeSchedule(Schedule.Stop.pre());
-        //try app.executeSchedule(Schedule.Stop.main());
-        //try app.executeSchedule(Schedule.Stop.post());
-    }
-};
-
-pub const ThreadPool = struct {
-    threads: []std.Thread,
-
-    pub fn init(allocator: std.mem.Allocator, count: usize) !ThreadPool {
-        const threads = try allocator.alloc(std.Thread, count);
-
-        for (threads, 0..) |*thread, i| {
-            thread.* = try std.Thread.spawn(.{}, worker, .{i});
+            try graph.execute(.Render, .Pre, &self.threadPool, allocator);
+            try graph.execute(.Render, .Main, &self.threadPool, allocator);
+            try graph.execute(.Render, .Post, &self.threadPool, allocator);
         }
 
-        return .{
-            .threads = threads,
-        };
-    }
-
-    pub fn deinit(self: *ThreadPool, allocator: std.mem.Allocator) void {
-        for (self.threads) |thread| {
-            thread.join();
-        }
-
-        allocator.free(self.threads);
-    }
-
-    fn worker(id: usize) void {
-        std.debug.print("Worker {} started\n", .{id});
+        try graph.execute(.Stop, .Pre, &self.threadPool, allocator);
+        try graph.execute(.Stop, .Main, &self.threadPool, allocator);
+        try graph.execute(.Stop, .Post, &self.threadPool, allocator);
     }
 };

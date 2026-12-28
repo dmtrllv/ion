@@ -29,8 +29,8 @@ const EntityLayout = struct {
     component_indices: []usize,
 };
 
-pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
-    return App(Platform(PlatformImpl)).init(allocator, config);
+pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, io: std.Io, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
+    return App(Platform(PlatformImpl)).init(io, allocator, config);
 }
 
 const OrderingEdge = struct {
@@ -42,6 +42,7 @@ pub fn App(comptime PlatformType: type) type {
     return struct {
         const Self = @This();
 
+        io: std.Io,
         platform: PlatformType,
         arena: std.heap.ArenaAllocator,
         components: std.ArrayList(ComponentInfo) = .empty,
@@ -55,8 +56,9 @@ pub fn App(comptime PlatformType: type) type {
         system_count: u32 = 0,
         ordering_edges: std.ArrayList(OrderingEdge) = .empty,
 
-        pub fn init(parent_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
+        pub fn init(io: std.Io, parent_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
             var self: Self = .{
+                .io = io,
                 .platform = undefined,
                 .arena = std.heap.ArenaAllocator.init(parent_allocator),
                 .schedules = @splat(@splat(.empty)),
@@ -74,6 +76,10 @@ pub fn App(comptime PlatformType: type) type {
 
         pub fn allocator(self: *Self) std.mem.Allocator {
             return self.arena.allocator();
+        }
+
+        pub fn ioContext(self: *Self) std.Io {
+            return self.io;
         }
 
         pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {

@@ -7,8 +7,9 @@ const Schedule = @import("ecs").Schedule;
 const Vec3 = @import("utils").math.Vec3;
 const Vec2 = @import("utils").math.Vec2;
 
-const GlfwPlatform = @import("platform.zig").GlfwPlatform;
-const Input = @import("input.zig").Input;
+const GlfwPlatform = @import("platform").GlfwPlatform;
+const Input = @import("platform").Input;
+const Time = @import("platform").Time;
 
 const Transform = struct {
     position: Vec3 = Vec3.zero(),
@@ -26,6 +27,14 @@ const Transform = struct {
 
 const Velocity = Vec3;
 
+const Spin = struct {
+    value: f32 = 0,
+};
+
+const Lifetime = struct {
+    value: u64 = 0,
+};
+
 const Player = struct {
     speed: f32 = 1,
 };
@@ -40,7 +49,7 @@ fn update_velocity(query: Query(.{ *Transform, *const Velocity })) void {
     }
 }
 
-fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(*const Input)) void {
+fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(*const Input), time: Resource(*const Time)) void {
     var iter = query.iter();
 
     var velocity = Vec3.zero();
@@ -53,36 +62,88 @@ fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(
         velocity.x += 1;
     }
 
-    if (velocity.x == 0) {
+    if (velocity.x == 0)
         return;
-    }
 
-    std.debug.print("\x1B[2J\x1B[H", .{});
+    const delta = time.deltaSeconds();
 
-    while (iter.next()) |components| {
-        var transform = components[0];
-        const player = components[1];
-        const pos = transform.position.addAssign(&Vec3.scale(velocity, player.speed));
+    if (iter.next()) |components| {
+        const transform, const player = components;
+
+        const pos = transform.position.addAssign(&Vec3.scale(velocity, player.speed * delta));
 
         std.log.debug("player position: {f}", .{pos});
     }
 }
 
-pub fn main(_: std.process.Init) !void {
+fn update_spin(query: Query(.{*Spin})) void {
+    var iter = query.iter();
+
+    while (iter.next()) |components| {
+        const spin = components[0];
+        spin.value += 0.01;
+    }
+}
+
+fn update_lifetime(query: Query(.{*Lifetime})) void {
+    var iter = query.iter();
+
+    while (iter.next()) |components| {
+        const lifetime = components[0];
+        lifetime.value += 1;
+    }
+}
+
+pub fn main(init: std.process.Init) !void {
     const config = GlfwPlatform.Config{
         .window = .{
             .title = "Ion Game",
             .fullscreen = true,
         },
+        //.implementation = .{
+        //.threads = 0,
+        //},
     };
 
-    var app = try createApp(GlfwPlatform, config, std.heap.page_allocator);
+    var app = try createApp(GlfwPlatform, config, init.io, std.heap.page_allocator);
     defer app.deinit();
 
-    _ = try app.entity(.{ Transform{}, Player{} });
+    // Create enough entities to span multiple archetype blocks.
+    const entity_count = 4096;
 
-    const velocity_system = try app.register(Schedule.Update.main(.{}), update_velocity);
-    _ = try app.register(Schedule.Update.main(.{ .after = .{velocity_system} }), update_players);
+    for (0..entity_count) |_| {
+        _ = try app.entity(.{
+            Transform{},
+            Velocity{},
+            Player{},
+            Spin{},
+            Lifetime{},
+        });
+    }
+
+    // These systems conflict because both mutate Transform.
+    const velocity_system = try app.register(
+        Schedule.Update.main(.{}),
+        update_velocity,
+    );
+
+    _ = try app.register(
+        Schedule.Update.main(.{ .after = .{velocity_system} }),
+        update_players,
+    );
+
+    // These systems are independent and should execute concurrently.
+    _ = try app.register(
+        Schedule.Update.main(.{}),
+        update_spin,
+    );
+
+    _ = try app.register(
+        Schedule.Update.main(.{}),
+        update_lifetime,
+    );
 
     try app.run();
+
+    std.log.debug("Stopped!", .{});
 }

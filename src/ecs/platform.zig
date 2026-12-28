@@ -1,12 +1,14 @@
+const App = @import("app.zig").App;
+
 pub fn Platform(comptime impl: type) type {
     return struct {
         const Self = @This();
 
         implementation: impl,
 
-        pub fn init(config: ?PlatformConfig) !Self {
+        pub fn init(app: anytype, config: ?PlatformConfig) !Self {
             return .{
-                .implementation = try impl.init(config),
+                .implementation = try impl.init(app, config),
             };
         }
 
@@ -14,12 +16,8 @@ pub fn Platform(comptime impl: type) type {
             self.implementation.deinit();
         }
 
-        pub fn pollEvents(self: *Self) void {
-            self.implementation.pollEvents();
-        }
-
-        pub fn shouldClose(self: *Self) bool {
-            return self.implementation.shouldClose();
+        pub fn run(self: *Self, app: anytype) void {
+            self.implementation.run(app);
         }
     };
 }

@@ -11,6 +11,7 @@ const ComponentId = @import("component.zig").ComponentId;
 const Arch = @import("arch.zig").Arch;
 const Platform = @import("platform.zig").Platform;
 const PlatformConfig = @import("platform.zig").PlatformConfig;
+const ResourceInfo = @import("resource.zig").ResourceInfo;
 
 const validateQuery = @import("query.zig").validateQuery;
 
@@ -22,11 +23,7 @@ const EntityLayout = struct {
 };
 
 pub fn createApp(comptime PlatformImpl: type, config: ?PlatformConfig, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
-    const PlatformType = Platform(PlatformImpl);
-    const AppType = App(PlatformType);
-
-    const platform = try PlatformType.init(config);
-    return AppType.init(allocator, platform);
+    return App(Platform(PlatformImpl)).init(allocator, config);
 }
 
 pub fn App(comptime PlatformType: type) type {
@@ -42,13 +39,18 @@ pub fn App(comptime PlatformType: type) type {
         queries: std.ArrayList(*QueryInfo) = .empty,
         arches: std.ArrayList(std.ArrayList(*Arch)) = .empty,
         arch_index: std.AutoHashMapUnmanaged(u64, *Arch) = .empty,
+        resources: std.StringHashMapUnmanaged(*ResourceInfo) = .empty,
 
-        pub fn init(parent_allocator: std.mem.Allocator, platform: PlatformType) Self {
-            return .{
-                .platform = platform,
+        pub fn init(parent_allocator: std.mem.Allocator, config: ?PlatformConfig) !Self {
+            var self: Self = .{
+                .platform = undefined,
                 .arena = std.heap.ArenaAllocator.init(parent_allocator),
                 .schedules = @splat(@splat(.empty)),
             };
+
+            self.platform = try PlatformType.init(&self, config);
+
+            return self;
         }
 
         pub fn deinit(self: *Self) void {
@@ -89,6 +91,23 @@ pub fn App(comptime PlatformType: type) type {
                     .query = query,
                 },
             );
+        }
+
+        pub fn registerResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+            const gpa = self.allocator();
+            const name = @typeName(ResourceType);
+
+            const resource = try gpa.create(ResourceType);
+            resource.* = ResourceType.init();
+
+            errdefer gpa.destroy(resource);
+
+            const info = try gpa.create(ResourceInfo);
+            info.* = .{ .ptr = resource };
+
+            try self.resources.put(gpa, name, info);
+
+            return resource;
         }
 
         fn registerQuery(self: *Self, comptime QueryType: type) !*QueryInfo {
@@ -260,11 +279,7 @@ pub fn App(comptime PlatformType: type) type {
         }
 
         pub fn run(self: *Self) void {
-            while (!self.platform.shouldClose()) {
-                self.platform.pollEvents();
-
-                // TODO: schedule
-            }
+            self.platform.run(self);
         }
     };
 }

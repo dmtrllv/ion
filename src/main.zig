@@ -2,11 +2,14 @@ const std = @import("std");
 
 const createApp = @import("ecs").createApp;
 const Query = @import("ecs").Query;
+const Resource = @import("ecs").Resource;
 const Schedule = @import("ecs").Schedule;
 const Vec3 = @import("utils").math.Vec3;
+const Vec2 = @import("utils").math.Vec2;
 
 const PlatformConfig = @import("ecs").PlatformConfig;
 const GlfwPlatform = @import("platform.zig").GlfwPlatform;
+const Input = @import("input.zig").Input;
 
 const Transform = struct {
     position: Vec3 = Vec3.zero(),
@@ -24,7 +27,11 @@ const Transform = struct {
 
 const Velocity = Vec3;
 
-fn update(query: Query(.{ *Transform, *const Velocity })) void {
+const Player = struct {
+    speed: f32,
+};
+
+fn update_velocity(query: Query(.{ *Transform, *const Velocity })) void {
     var iter = query.iter();
 
     while (iter.next()) |components| {
@@ -32,6 +39,30 @@ fn update(query: Query(.{ *Transform, *const Velocity })) void {
         const velocity = components[1];
 
         _ = transform.position.addAssign(velocity);
+    }
+}
+
+fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(*const Input)) void {
+    var iter = query.iter();
+
+    var velocity = Vec3.zero();
+
+    if (input.isKeyDown('A')) {
+        velocity.x -= 1;
+    }
+
+    if (input.isKeyDown('D')) {
+        velocity.x += 1;
+    }
+
+    if (velocity.x == 0) {
+        return;
+    }
+
+    while (iter.next()) |components| {
+        var transform = components[0];
+        const player = components[1];
+        transform.position.addAssign(Vec3.mul(velocity, player.speed));
     }
 }
 

@@ -73,6 +73,17 @@ pub const Vec3 = struct {
         self.z += other.z;
         return self;
     }
+
+    pub fn mul(a: Vec3, b: Vec3) *Vec3 {
+        return Vec3.init(a.x * b.x, a.y * b.y, a.z * b.z);
+    }
+
+    pub fn mulAssign(self: *Vec3, other: *const Vec3) *Vec3 {
+        self.x *= other.x;
+        self.y *= other.y;
+        self.z *= other.z;
+        return self;
+    }
 };
 
 pub const Vec4 = struct {

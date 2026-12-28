@@ -1,12 +1,20 @@
+const glfw = @import("zglfw");
+
 const Platform = @import("ecs").Platform;
 const PlatformConfig = @import("ecs").PlatformConfig;
+const Resource = @import("ecs").Resource;
+const App = @import("ecs").App;
+const Schedule = @import("ecs").Schedule;
 
-const glfw = @import("zglfw");
+const Input = @import("input.zig").Input;
 
 pub const GlfwPlatform = struct {
     window: ?*glfw.Window,
+    input: *Input,
 
-    pub fn init(config: ?PlatformConfig) !GlfwPlatform {
+    var _recording_buffer: ?*Input.KeyboardBuffer = null;
+
+    pub fn init(app: anytype, config: ?PlatformConfig) !GlfwPlatform {
         try glfw.init();
         var window: ?*glfw.Window = null;
         if (config) |c| {
@@ -24,6 +32,7 @@ pub const GlfwPlatform = struct {
 
         return .{
             .window = window,
+            .input = try app.registerResource(Input),
         };
     }
 
@@ -31,15 +40,49 @@ pub const GlfwPlatform = struct {
         if (self.window) |w| {
             w.destroy();
         }
+        GlfwPlatform._recording_buffer = null;
         glfw.terminate();
     }
 
-    pub fn pollEvents(_: *GlfwPlatform) void {
-        glfw.pollEvents();
+    fn keyCallback(_: *glfw.Window, key: glfw.Key, _: c_int, action: glfw.Action, _: glfw.Mods) callconv(.c) void {
+        if (key < 0 or key >= 256)
+            return;
+
+        const buffer = GlfwPlatform._recording_buffer orelse return;
+
+        switch (action) {
+            .press => buffer[@intCast(key)] = true,
+            .release => buffer[@intCast(key)] = false,
+            .repeat => {},
+        }
     }
 
-    pub fn shouldClose(self: *GlfwPlatform) bool {
-        const window = self.window orelse return false;
-        return window.shouldClose();
+    pub fn run(self: *GlfwPlatform, app: anytype) void {
+        const window = self.window orelse return;
+
+        try app.executeSchedule(Schedule.Init.pre());
+        try app.executeSchedule(Schedule.Init.main());
+        try app.executeSchedule(Schedule.Init.post());
+
+        try app.executeSchedule(Schedule.Start.pre());
+        try app.executeSchedule(Schedule.Start.main());
+        try app.executeSchedule(Schedule.Start.post());
+
+        while (!window.shouldClose()) {
+            GlfwPlatform._recording_buffer = self.input.swap();
+            glfw.pollEvents();
+
+            try app.executeSchedule(Schedule.Update.pre());
+            try app.executeSchedule(Schedule.Update.main());
+            try app.executeSchedule(Schedule.Update.post());
+
+            try app.executeSchedule(Schedule.Render.pre());
+            try app.executeSchedule(Schedule.Render.main());
+            try app.executeSchedule(Schedule.Render.post());
+        }
+
+        try app.executeSchedule(Schedule.Stop.pre());
+        try app.executeSchedule(Schedule.Stop.main());
+        try app.executeSchedule(Schedule.Stop.post());
     }
 };

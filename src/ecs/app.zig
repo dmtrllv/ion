@@ -1,5 +1,5 @@
 const std = @import("std");
-const getFunctionName = @import("utils").getFunctionName;
+const getFunctionName = @import("utils").types.getFunctionName;
 
 const Schedule = @import("schedule.zig").Schedule;
 const SchedulePoint = @import("schedule.zig").SchedulePoint;

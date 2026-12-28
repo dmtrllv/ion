@@ -39,7 +39,24 @@ pub fn build(b: *std.Build) void {
     }).module("vulkan-zig");
 
     exe.root_module.addImport("vulkan", vulkan);
-    exe.root_module.linkSystemLibrary("vulkan", .{});
+
+    if (target.result.os.tag == .windows) {
+        const sdk = b.graph.environ_map.get("VULKAN_SDK") orelse
+            @panic("VULKAN_SDK environment variable is not set!");
+
+        const lib_dir = std.fs.path.join(b.allocator, &.{
+            sdk,
+            if (target.result.cpu.arch == .x86) "Lib32" else "Lib",
+        }) catch @panic("Out of memory!");
+
+        exe.root_module.addLibraryPath(.{
+            .cwd_relative = lib_dir,
+        });
+
+        exe.root_module.linkSystemLibrary("vulkan-1", .{});
+    } else {
+        exe.root_module.linkSystemLibrary("vulkan", .{});
+    }
 
     b.installArtifact(exe);
 

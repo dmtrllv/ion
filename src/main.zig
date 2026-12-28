@@ -1,9 +1,11 @@
 const std = @import("std");
 
 const createApp = @import("ecs").createApp;
+
 const Query = @import("ecs").Query;
 const Resource = @import("ecs").Resource;
 const Schedule = @import("ecs").Schedule;
+
 const Vec3 = @import("utils").math.Vec3;
 const Vec2 = @import("utils").math.Vec2;
 
@@ -100,15 +102,11 @@ pub fn main(init: std.process.Init) !void {
             .title = "Ion Game",
             .fullscreen = true,
         },
-        //.implementation = .{
-        //.threads = 0,
-        //},
     };
 
     var app = try createApp(GlfwPlatform, config, init.io, std.heap.page_allocator);
     defer app.deinit();
 
-    // Create enough entities to span multiple archetype blocks.
     const entity_count = 4096;
 
     for (0..entity_count) |_| {
@@ -121,7 +119,6 @@ pub fn main(init: std.process.Init) !void {
         });
     }
 
-    // These systems conflict because both mutate Transform.
     const velocity_system = try app.register(
         Schedule.Update.main(.{}),
         update_velocity,
@@ -132,7 +129,6 @@ pub fn main(init: std.process.Init) !void {
         update_players,
     );
 
-    // These systems are independent and should execute concurrently.
     _ = try app.register(
         Schedule.Update.main(.{}),
         update_spin,

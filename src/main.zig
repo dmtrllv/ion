@@ -7,7 +7,6 @@ const Schedule = @import("ecs").Schedule;
 const Vec3 = @import("utils").math.Vec3;
 const Vec2 = @import("utils").math.Vec2;
 
-const PlatformConfig = @import("ecs").PlatformConfig;
 const GlfwPlatform = @import("platform.zig").GlfwPlatform;
 const Input = @import("input.zig").Input;
 
@@ -28,15 +27,14 @@ const Transform = struct {
 const Velocity = Vec3;
 
 const Player = struct {
-    speed: f32,
+    speed: f32 = 1,
 };
 
 fn update_velocity(query: Query(.{ *Transform, *const Velocity })) void {
     var iter = query.iter();
 
     while (iter.next()) |components| {
-        const transform = components[0];
-        const velocity = components[1];
+        const transform, const velocity = components;
 
         _ = transform.position.addAssign(velocity);
     }
@@ -59,17 +57,19 @@ fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(
         return;
     }
 
-    std.log.debug("velocity {f}", .{velocity});
+    std.debug.print("\x1B[2J\x1B[H", .{});
 
     while (iter.next()) |components| {
         var transform = components[0];
         const player = components[1];
-        _ = transform.position.addAssign(&Vec3.scale(velocity, player.speed));
+        const pos = transform.position.addAssign(&Vec3.scale(velocity, player.speed));
+
+        std.log.debug("player position: {f}", .{pos});
     }
 }
 
 pub fn main(_: std.process.Init) !void {
-    const config = PlatformConfig{
+    const config = GlfwPlatform.Config{
         .window = .{
             .title = "Ion Game",
             .fullscreen = true,
@@ -79,8 +79,10 @@ pub fn main(_: std.process.Init) !void {
     var app = try createApp(GlfwPlatform, config, std.heap.page_allocator);
     defer app.deinit();
 
-    try app.register(Schedule.Update.main(), update_velocity);
-    try app.register(Schedule.Update.main(), update_players);
+    _ = try app.entity(.{ Transform{}, Player{} });
+
+    const velocity_system = try app.register(Schedule.Update.main(.{}), update_velocity);
+    _ = try app.register(Schedule.Update.main(.{ .after = .{velocity_system} }), update_players);
 
     try app.run();
 }

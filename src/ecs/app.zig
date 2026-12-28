@@ -4,13 +4,13 @@ const getFunctionName = @import("utils").types.getFunctionName;
 
 const Schedule = @import("schedule.zig").Schedule;
 const SchedulePoint = @import("schedule.zig").SchedulePoint;
+const SystemId = @import("system.zig").SystemId;
 const System = @import("system.zig").System;
 const QueryInfo = @import("query.zig").QueryInfo;
 const ComponentInfo = @import("component.zig").ComponentInfo;
 const ComponentId = @import("component.zig").ComponentId;
 const Arch = @import("arch.zig").Arch;
 const Platform = @import("platform.zig").Platform;
-const PlatformConfig = @import("platform.zig").PlatformConfig;
 const ResourceInfo = @import("resource.zig").ResourceInfo;
 const ResourceAccess = @import("resource.zig").ResourceAccess;
 const ArgsType = @import("system.zig").ArgsType;
@@ -29,9 +29,14 @@ const EntityLayout = struct {
     component_indices: []usize,
 };
 
-pub fn createApp(comptime PlatformImpl: type, config: ?PlatformConfig, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
+pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
     return App(Platform(PlatformImpl)).init(allocator, config);
 }
+
+const OrderingEdge = struct {
+    from: SystemId,
+    to: SystemId,
+};
 
 pub fn App(comptime PlatformType: type) type {
     return struct {
@@ -47,8 +52,10 @@ pub fn App(comptime PlatformType: type) type {
         arches: std.ArrayList(std.ArrayList(*Arch)) = .empty,
         arch_index: std.AutoHashMapUnmanaged(u64, *Arch) = .empty,
         resources: std.StringHashMapUnmanaged(*ResourceInfo) = .empty,
+        system_count: u32 = 0,
+        ordering_edges: std.ArrayList(OrderingEdge) = .empty,
 
-        pub fn init(parent_allocator: std.mem.Allocator, config: ?PlatformConfig) !Self {
+        pub fn init(parent_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
             var self: Self = .{
                 .platform = undefined,
                 .arena = std.heap.ArenaAllocator.init(parent_allocator),
@@ -65,11 +72,11 @@ pub fn App(comptime PlatformType: type) type {
             self.arena.deinit();
         }
 
-        fn allocator(self: *Self) std.mem.Allocator {
+        pub fn allocator(self: *Self) std.mem.Allocator {
             return self.arena.allocator();
         }
 
-        pub fn register(self: *Self, schedule: SchedulePoint, comptime system: anytype) !void {
+        pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {
             if (@typeInfo(@TypeOf(system)) != .@"fn")
                 @compileError("Expected a function!");
 
@@ -130,18 +137,54 @@ pub fn App(comptime PlatformType: type) type {
             const schedule_index = @backingInt(schedule.schedule);
             const phase_index = @backingInt(schedule.phase);
 
+            const id: SystemId = @fromBackingInt(@intCast(self.system_count));
+
             log.debug("Registering System: {s}", .{getFunctionName(system)});
 
             try self.schedules[schedule_index][phase_index].append(
                 gpa,
                 .{
+                    .id = id,
                     .execute = createSystem(system),
-                    .schedule = schedule,
+                    .schedule = schedule.schedule,
+                    .phase = schedule.phase,
                     .query = query,
                     .resources = resources,
                     .args = @ptrCast(args),
                 },
             );
+
+            errdefer _ = self.schedules[schedule_index][phase_index].pop();
+
+            const Ordering = @TypeOf(schedule.ordering);
+
+            if (comptime @hasField(Ordering, "before")) {
+                inline for (schedule.ordering.before) |target| {
+                    if (@backingInt(target) >= self.system_count)
+                        return error.InvalidSystemId;
+
+                    try self.ordering_edges.append(gpa, .{
+                        .from = id,
+                        .to = target,
+                    });
+                }
+            }
+
+            if (comptime @hasField(Ordering, "after")) {
+                inline for (schedule.ordering.after) |target| {
+                    if (@backingInt(target) >= self.system_count)
+                        return error.InvalidSystemId;
+
+                    try self.ordering_edges.append(gpa, .{
+                        .from = target,
+                        .to = id,
+                    });
+                }
+            }
+
+            self.system_count += 1;
+
+            return id;
         }
 
         pub fn registerResource(self: *Self, comptime ResourceType: type) !*ResourceType {
@@ -320,9 +363,9 @@ pub fn App(comptime PlatformType: type) type {
             );
         }
 
-        pub fn executeSchedule(self: *Self, schedule: SchedulePoint) !void {
-            const schedule_index = @backingInt(schedule.schedule);
-            const phase_index = @backingInt(schedule.phase);
+        pub fn executeSchedule(self: *Self, schedulePoint: anytype) !void {
+            const schedule_index = @backingInt(schedulePoint.schedule);
+            const phase_index = @backingInt(schedulePoint.phase);
 
             for (self.schedules[schedule_index][phase_index].items) |system| {
                 for (self.arches.items) |group| {

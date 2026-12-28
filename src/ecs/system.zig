@@ -1,6 +1,7 @@
 const std = @import("std");
 
-const SchedulePoint = @import("schedule.zig").SchedulePoint;
+const SchedulePhase = @import("schedule.zig").SchedulePhase;
+const Schedule = @import("schedule.zig").Schedule;
 const QueryInfo = @import("query.zig").QueryInfo;
 const ResourceAccess = @import("resource.zig").ResourceAccess;
 
@@ -8,9 +9,13 @@ const isQuery = @import("query.zig").isQuery;
 const isResource = @import("resource.zig").isResource;
 const validateQuery = @import("query.zig").validateQuery;
 
+pub const SystemId = enum(u32) { _ };
+
 pub const System = struct {
+    id: SystemId,
     execute: *const fn (*anyopaque) void,
-    schedule: SchedulePoint,
+    schedule: Schedule,
+    phase: SchedulePhase,
     query: ?*QueryInfo,
     resources: []ResourceAccess,
     args: *anyopaque,

@@ -4,18 +4,30 @@ const getFunctionName = @import("utils").getFunctionName;
 const Schedule = @import("schedule.zig").Schedule;
 const SchedulePoint = @import("schedule.zig").SchedulePoint;
 const System = @import("system.zig").System;
+const SystemContext = @import("system.zig").SystemContext;
 const QueryInfo = @import("query.zig").QueryInfo;
 const ComponentInfo = @import("component.zig").ComponentInfo;
 const ComponentId = @import("component.zig").ComponentId;
+const Arch = @import("arch.zig").Arch;
 
 const validateQuery = @import("query.zig").validateQuery;
 
 const log = std.log.scoped(.ecs);
 
+const EntityLayout = struct {
+    arch: *Arch,
+    component_indices: []usize,
+};
+
 pub const App = struct {
     arena: std.heap.ArenaAllocator,
     components: std.ArrayList(ComponentInfo) = .empty,
+    component_ids: std.StringHashMapUnmanaged(ComponentId) = .empty,
+    entity_layouts: std.StringHashMapUnmanaged(*EntityLayout) = .empty,
     schedules: [Schedule.count][3]std.ArrayList(System),
+    queries: std.ArrayList(*QueryInfo) = .empty,
+    arches: std.ArrayList(std.ArrayList(*Arch)) = .empty,
+    arch_index: std.AutoHashMapUnmanaged(u64, *Arch) = .empty,
 
     pub fn init(parent_allocator: std.mem.Allocator) App {
         return .{
@@ -46,45 +58,188 @@ pub const App = struct {
 
         validateQuery(QueryType);
 
-        var query = QueryInfo{};
-
-        inline for (QueryType.component_types) |Component| {
-            const info = @typeInfo(Component).pointer;
-            const ComponentType = info.child;
-
-            const id = try self.registerComponent(ComponentType);
-
-            try query.components.append(self.allocator(), .{
-                .id = id,
-                .mutable = !info.attrs.@"const",
-            });
-        }
+        const query = try self.registerQuery(QueryType);
 
         const schedule_index = @backingInt(schedule.schedule);
         const phase_index = @backingInt(schedule.phase);
 
         log.debug("Registering System: {s}", .{getFunctionName(system)});
 
-        try self.schedules[schedule_index][phase_index].append(self.allocator(), .{
-            .system = System.init(system),
-            .schedule = schedule,
-            .query = query,
-        });
+        try self.schedules[schedule_index][phase_index].append(
+            self.allocator(),
+            .{
+                .system = System.init(system),
+                .schedule = schedule,
+                .query = query,
+            },
+        );
+    }
+
+    fn registerQuery(self: *App, comptime QueryType: type) !*QueryInfo {
+        const gpa = self.allocator();
+
+        const query = try gpa.create(QueryInfo);
+        query.* = .{};
+
+        inline for (QueryType.component_types) |com| {
+            const info = @typeInfo(com).pointer;
+            const ComponentType = info.child;
+
+            const id = try self.registerComponent(ComponentType);
+
+            try query.components.append(gpa, .{
+                .id = id,
+                .mutable = !info.attrs.@"const",
+            });
+
+            query.bitmask |= @as(u64, 1) << @intCast(id);
+        }
+
+        try self.queries.append(gpa, query);
+
+        for (self.arches.items) |group| {
+            for (group.items) |existing_arch| {
+                try self.linkQueryArch(query, existing_arch);
+            }
+        }
+
+        return query;
+    }
+
+    fn linkQueryArch(self: *App, query: *QueryInfo, arch: *Arch) !void {
+        if (!arch.matches(query))
+            return;
+
+        const gpa = self.allocator();
+
+        try query.archetypes.append(gpa, arch);
+        try arch.queries.append(gpa, query);
     }
 
     fn registerComponent(self: *App, comptime T: type) !ComponentId {
         const name = @typeName(T);
 
+        if (self.component_ids.get(name)) |id|
+            return id;
+
+        const gpa = self.allocator();
+        const id: ComponentId = @intCast(self.components.items.len);
+
         log.debug("Registering Component: {s}", .{name});
 
-        for (self.components.items) |c| {
-            if (std.mem.eql(u8, c.type_name, name)) {
-                return c.id;
-            }
+        try self.components.append(
+            gpa,
+            ComponentInfo.init(id, T),
+        );
+
+        errdefer _ = self.components.pop();
+
+        try self.component_ids.put(gpa, name, id);
+
+        return id;
+    }
+
+    fn getArch(self: *App, components: anytype) !*Arch {
+        if (components.len == 0)
+            return error.EmptyArchetype;
+
+        const gpa = self.allocator();
+
+        var bitmask: u64 = 0;
+        var component_ids: [components.len]ComponentId = undefined;
+
+        inline for (components, 0..) |component, i| {
+            const id = try self.registerComponent(@TypeOf(component));
+            const bit = @as(u64, 1) << @intCast(id);
+
+            if ((bitmask & bit) != 0)
+                return error.DuplicateComponent;
+
+            bitmask |= bit;
+            component_ids[i] = id;
         }
 
-        const id: ComponentId = @intCast(self.components.items.len);
-        try self.components.append(self.allocator(), ComponentInfo.init(id, T));
-        return id;
+        if (self.arch_index.get(bitmask)) |existing_arch|
+            return existing_arch;
+
+        const idx = components.len - 1;
+
+        while (self.arches.items.len <= idx) {
+            try self.arches.append(gpa, .empty);
+        }
+
+        var arch_components: std.ArrayList(ComponentInfo) = .empty;
+
+        for (component_ids) |id| {
+            try arch_components.append(
+                gpa,
+                self.components.items[@intCast(id)],
+            );
+        }
+
+        const arch = try gpa.create(Arch);
+        arch.* = Arch.init(gpa, bitmask, arch_components);
+
+        try self.arches.items[idx].append(gpa, arch);
+        errdefer _ = self.arches.items[idx].pop();
+
+        try self.arch_index.put(gpa, bitmask, arch);
+
+        for (self.queries.items) |query| {
+            try self.linkQueryArch(query, arch);
+        }
+
+        return arch;
+    }
+
+    fn getEntityLayout(self: *App, components: anytype) !*EntityLayout {
+        const gpa = self.allocator();
+        const type_name = @typeName(@TypeOf(components));
+
+        if (self.entity_layouts.get(type_name)) |layout|
+            return layout;
+
+        const arch = try self.getArch(components);
+
+        const layout = try gpa.create(EntityLayout);
+        layout.arch = arch;
+        layout.component_indices = try gpa.alloc(usize, components.len);
+
+        inline for (components, 0..) |component, i| {
+            const id = try self.registerComponent(@TypeOf(component));
+
+            layout.component_indices[i] = arch.componentIndex(id) orelse
+                unreachable;
+        }
+
+        try self.entity_layouts.put(gpa, type_name, layout);
+
+        return layout;
+    }
+
+    pub fn entity(self: *App, components: anytype) !usize {
+        const layout = try self.getEntityLayout(components);
+
+        return layout.arch.alloc(
+            components,
+            layout.component_indices,
+        );
+    }
+
+    pub fn executeSchedule(self: *App, schedule: SchedulePoint) !void {
+        const schedule_index = @backingInt(schedule.schedule);
+        const phase_index = @backingInt(schedule.phase);
+
+        var context = SystemContext{};
+
+        for (self.schedules[schedule_index][phase_index].items) |system| {
+            for (self.arches.items) |group| {
+                for (group.items) |arch| {
+                    arch.compact();
+                }
+            }
+
+            system.system(&context, system.query);
+        }
     }
 };

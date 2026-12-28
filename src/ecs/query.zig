@@ -1,19 +1,81 @@
 const std = @import("std");
 
 const ComponentId = @import("component.zig").ComponentId;
+const Arch = @import("arch.zig").Arch;
 
 const validatePOD = @import("utils").types.validatePOD;
 
 pub const QueryMarker = opaque {};
 
-fn ComponentPointers(comptime Components: anytype) type {
-    var types: [Components.len]type = undefined;
+pub const QueryComponent = struct {
+    id: ComponentId,
+    mutable: bool,
+};
 
-    inline for (Components, 0..) |Component, i| {
-        types[i] = *Component;
-    }
+pub const QueryInfo = struct {
+    components: std.ArrayList(QueryComponent) = .empty,
+    archetypes: std.ArrayList(*Arch) = .empty,
+    bitmask: u64 = 0,
+};
 
-    return @Tuple(&types);
+pub fn QueryIterator(comptime Components: anytype) type {
+    return struct {
+        query: *QueryInfo,
+        arch_index: usize = 0,
+        block_index: usize = 0,
+        slot_index: usize = 0,
+        component_indices: [Components.len]usize = undefined,
+        mapping_ready: bool = false,
+
+        pub fn next(self: *@This()) ?@Tuple(&Components) {
+            while (self.arch_index < self.query.archetypes.items.len) {
+                const arch = self.query.archetypes.items[self.arch_index];
+
+                if (!self.mapping_ready) {
+                    inline for (Components, 0..) |_, i| {
+                        self.component_indices[i] = arch.componentIndex(
+                            self.query.components.items[i].id,
+                        ) orelse unreachable;
+                    }
+
+                    self.mapping_ready = true;
+                }
+
+                if (self.block_index >= arch.blockCount()) {
+                    self.arch_index += 1;
+                    self.block_index = 0;
+                    self.slot_index = 0;
+                    self.mapping_ready = false;
+                    continue;
+                }
+
+                if (self.slot_index >= arch.blockTop(self.block_index)) {
+                    self.block_index += 1;
+                    self.slot_index = 0;
+                    continue;
+                }
+
+                const slot = self.slot_index;
+                self.slot_index += 1;
+
+                var result: @Tuple(&Components) = undefined;
+
+                inline for (Components, 0..) |_, i| {
+                    const ptr = arch.componentPtr(
+                        self.block_index,
+                        slot,
+                        self.component_indices[i],
+                    );
+
+                    result[i] = @ptrCast(@alignCast(ptr));
+                }
+
+                return result;
+            }
+
+            return null;
+        }
+    };
 }
 
 pub fn Query(comptime Components: anytype) type {
@@ -27,22 +89,21 @@ pub fn Query(comptime Components: anytype) type {
     return struct {
         pub const query_marker = QueryMarker;
         pub const component_types = Components;
+
+        info: *QueryInfo,
+
+        pub fn iter(self: @This()) QueryIterator(Components) {
+            return .{
+                .query = self.info,
+            };
+        }
     };
 }
 
-const QueryComponent = struct {
-    id: ComponentId,
-    mutable: bool,
-};
-
-pub const QueryInfo = struct {
-    components: std.ArrayList(QueryComponent) = .empty,
-};
-
-pub fn validateQuery(query: anytype) void {
-    if (!@hasDecl(query, "query_marker"))
+pub fn validateQuery(comptime QueryType: type) void {
+    if (!@hasDecl(QueryType, "query_marker"))
         @compileError("System parameter must be a Query!");
 
-    if (query.query_marker != QueryMarker)
+    if (QueryType.query_marker != QueryMarker)
         @compileError("System parameter must be a Query!");
 }

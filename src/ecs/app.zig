@@ -1,10 +1,10 @@
 const std = @import("std");
+
 const getFunctionName = @import("utils").types.getFunctionName;
 
 const Schedule = @import("schedule.zig").Schedule;
 const SchedulePoint = @import("schedule.zig").SchedulePoint;
 const System = @import("system.zig").System;
-const SystemContext = @import("system.zig").SystemContext;
 const QueryInfo = @import("query.zig").QueryInfo;
 const ComponentInfo = @import("component.zig").ComponentInfo;
 const ComponentId = @import("component.zig").ComponentId;
@@ -12,6 +12,13 @@ const Arch = @import("arch.zig").Arch;
 const Platform = @import("platform.zig").Platform;
 const PlatformConfig = @import("platform.zig").PlatformConfig;
 const ResourceInfo = @import("resource.zig").ResourceInfo;
+const ResourceAccess = @import("resource.zig").ResourceAccess;
+const ArgsType = @import("system.zig").ArgsType;
+
+const validateSystem = @import("system.zig").validateSystem;
+const createSystem = @import("system.zig").createSystem;
+const isResource = @import("resource.zig").isResource;
+const isQuery = @import("query.zig").isQuery;
 
 const validateQuery = @import("query.zig").validateQuery;
 
@@ -62,21 +69,63 @@ pub fn App(comptime PlatformType: type) type {
             return self.arena.allocator();
         }
 
-        pub fn register(self: *Self, schedule: SchedulePoint, system: anytype) !void {
+        pub fn register(self: *Self, schedule: SchedulePoint, comptime system: anytype) !void {
             if (@typeInfo(@TypeOf(system)) != .@"fn")
                 @compileError("Expected a function!");
 
             const fn_info = @typeInfo(@TypeOf(system)).@"fn";
 
-            if (fn_info.param_types.len == 0)
-                @compileError("Systems must have a Query as their first argument!");
+            validateSystem(fn_info);
 
-            const QueryType = fn_info.param_types[0] orelse
-                @compileError("System parameters cannot be generic!");
+            const gpa = self.allocator();
+            const Args = ArgsType(fn_info);
 
-            validateQuery(QueryType);
+            const args = try gpa.create(Args);
 
-            const query = try self.registerQuery(QueryType);
+            var query: ?*QueryInfo = null;
+            var resource_count: usize = 0;
+
+            inline for (fn_info.param_types) |param_type| {
+                const T = param_type orelse
+                    @compileError("System parameters cannot be generic!");
+
+                if (comptime isQuery(T)) {
+                    query = try self.registerQuery(T);
+                } else if (comptime isResource(T)) {
+                    resource_count += 1;
+                }
+            }
+
+            const resources = try gpa.alloc(ResourceAccess, resource_count);
+
+            var resource_index: usize = 0;
+
+            inline for (fn_info.param_types, 0..) |param_type, i| {
+                const T = param_type orelse
+                    @compileError("System parameters cannot be generic!");
+
+                if (comptime isQuery(T)) {
+                    args.*[i] = .{
+                        .info = query.?,
+                    };
+                } else if (comptime isResource(T)) {
+                    const pointer_info = @typeInfo(T).pointer;
+                    const ResourceType = pointer_info.child;
+                    const name = @typeName(ResourceType);
+
+                    const resource = try self.registerResource(ResourceType);
+                    const info = self.resources.get(name) orelse unreachable;
+
+                    resources[resource_index] = .{
+                        .info = info,
+                        .mutable = !pointer_info.attrs.@"const",
+                    };
+
+                    args.*[i] = @ptrCast(resource);
+
+                    resource_index += 1;
+                }
+            }
 
             const schedule_index = @backingInt(schedule.schedule);
             const phase_index = @backingInt(schedule.phase);
@@ -84,11 +133,13 @@ pub fn App(comptime PlatformType: type) type {
             log.debug("Registering System: {s}", .{getFunctionName(system)});
 
             try self.schedules[schedule_index][phase_index].append(
-                self.allocator(),
+                gpa,
                 .{
-                    .system = System.init(system),
+                    .execute = createSystem(system),
                     .schedule = schedule,
                     .query = query,
+                    .resources = resources,
+                    .args = @ptrCast(args),
                 },
             );
         }
@@ -97,13 +148,21 @@ pub fn App(comptime PlatformType: type) type {
             const gpa = self.allocator();
             const name = @typeName(ResourceType);
 
-            const resource = try gpa.create(ResourceType);
-            resource.* = ResourceType.init();
+            if (self.resources.get(name)) |info| {
+                return @ptrCast(@alignCast(info.ptr));
+            }
 
+            log.debug("Registering Resource: {s}", .{name});
+
+            const resource = try gpa.create(ResourceType);
             errdefer gpa.destroy(resource);
 
+            resource.* = ResourceType.init();
+
             const info = try gpa.create(ResourceInfo);
-            info.* = .{ .ptr = resource };
+            info.* = .{
+                .ptr = resource,
+            };
 
             try self.resources.put(gpa, name, info);
 
@@ -265,8 +324,6 @@ pub fn App(comptime PlatformType: type) type {
             const schedule_index = @backingInt(schedule.schedule);
             const phase_index = @backingInt(schedule.phase);
 
-            var context = SystemContext{};
-
             for (self.schedules[schedule_index][phase_index].items) |system| {
                 for (self.arches.items) |group| {
                     for (group.items) |arch| {
@@ -274,12 +331,12 @@ pub fn App(comptime PlatformType: type) type {
                     }
                 }
 
-                system.system(&context, system.query);
+                system.execute(system.args);
             }
         }
 
-        pub fn run(self: *Self) void {
-            self.platform.run(self);
+        pub fn run(self: *Self) !void {
+            return self.platform.run(self);
         }
     };
 }

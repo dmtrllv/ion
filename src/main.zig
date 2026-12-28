@@ -62,7 +62,7 @@ fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(
     while (iter.next()) |components| {
         var transform = components[0];
         const player = components[1];
-        transform.position.addAssign(Vec3.mul(velocity, player.speed));
+        _ = transform.position.addAssign(&Vec3.scale(velocity, player.speed));
     }
 }
 
@@ -77,5 +77,8 @@ pub fn main(_: std.process.Init) !void {
     var app = try createApp(GlfwPlatform, config, std.heap.page_allocator);
     defer app.deinit();
 
-    app.run();
+    try app.register(Schedule.Update.main(), update_velocity);
+    try app.register(Schedule.Update.main(), update_players);
+
+    try app.run();
 }

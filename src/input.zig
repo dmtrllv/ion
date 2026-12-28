@@ -8,11 +8,11 @@ pub const Input = struct {
         return .{};
     }
 
-    pub fn isKeyDown(self: *Input, key: u8) bool {
+    pub fn isKeyDown(self: *const Input, key: u8) bool {
         return self._keyboardBuffers[self._activeBuffer][key];
     }
 
-    pub fn isKeyUp(self: *Input, key: u8) bool {
+    pub fn isKeyUp(self: *const Input, key: u8) bool {
         return !self._keyboardBuffers[self._activeBuffer][key];
     }
 

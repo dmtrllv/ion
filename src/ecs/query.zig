@@ -100,10 +100,17 @@ pub fn Query(comptime Components: anytype) type {
     };
 }
 
-pub fn validateQuery(comptime QueryType: type) void {
-    if (!@hasDecl(QueryType, "query_marker"))
-        @compileError("System parameter must be a Query!");
+pub fn isQuery(comptime T: type) bool {
+    if (@typeInfo(T) != .@"struct")
+        return false;
 
-    if (QueryType.query_marker != QueryMarker)
+    if (!@hasDecl(T, "query_marker"))
+        return false;
+
+    return T.query_marker == QueryMarker;
+}
+
+pub fn validateQuery(comptime QueryType: type) void {
+    if (comptime !isQuery(QueryType))
         @compileError("System parameter must be a Query!");
 }

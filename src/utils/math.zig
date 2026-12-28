@@ -74,7 +74,7 @@ pub const Vec3 = struct {
         return self;
     }
 
-    pub fn mul(a: Vec3, b: Vec3) *Vec3 {
+    pub fn mul(a: Vec3, b: Vec3) Vec3 {
         return Vec3.init(a.x * b.x, a.y * b.y, a.z * b.z);
     }
 
@@ -83,6 +83,10 @@ pub const Vec3 = struct {
         self.y *= other.y;
         self.z *= other.z;
         return self;
+    }
+
+    pub fn scale(a: Vec3, scalar: f32) Vec3 {
+        return Vec3.init(a.x * scalar, a.y * scalar, a.z * scalar);
     }
 };
 

@@ -16,7 +16,7 @@ pub fn Platform(comptime impl: type) type {
             self.implementation.deinit();
         }
 
-        pub fn run(self: *Self, app: anytype) void {
+        pub fn run(self: *Self, app: anytype) !void {
             self.implementation.run(app);
         }
     };

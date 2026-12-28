@@ -1,10 +1,12 @@
 const std = @import("std");
 
-const App = @import("ecs").App;
+const createApp = @import("ecs").createApp;
 const Query = @import("ecs").Query;
 const Schedule = @import("ecs").Schedule;
-
 const Vec3 = @import("utils").math.Vec3;
+
+const PlatformConfig = @import("ecs").PlatformConfig;
+const GlfwPlatform = @import("platform.zig").GlfwPlatform;
 
 const Transform = struct {
     position: Vec3 = Vec3.zero(),
@@ -33,56 +35,16 @@ fn update(query: Query(.{ *Transform, *const Velocity })) void {
     }
 }
 
-pub fn main(init: std.process.Init) !void {
-    std.debug.print("Main started\n", .{});
+pub fn main(_: std.process.Init) !void {
+    const config = PlatformConfig{
+        .window = .{
+            .title = "Ion Game",
+            .fullscreen = true,
+        },
+    };
 
-    const entity_count = 1_000_000;
-    const benchmark_iterations = 5;
-
-    var app = App.init(std.heap.page_allocator);
+    var app = try createApp(GlfwPlatform, config, std.heap.page_allocator);
     defer app.deinit();
 
-    std.debug.print("Registering system...\n", .{});
-    try app.register(Schedule.Update.main(), update);
-    std.debug.print("System registered.\n", .{});
-
-    const creation_start = std.Io.Timestamp.now(init.io, .awake);
-
-    for (0..entity_count) |_| {
-        _ = try app.entity(.{
-            Transform{},
-            Velocity.init(1, 1, 0),
-        });
-    }
-
-    const creation_elapsed = creation_start.untilNow(init.io, .awake);
-
-    std.debug.print("Creation: {f}\n", .{creation_elapsed});
-
-    try app.executeSchedule(Schedule.Update.main());
-
-    var total_ns: u64 = 0;
-
-    for (0..benchmark_iterations) |i| {
-        const start = std.Io.Timestamp.now(init.io, .awake);
-
-        try app.executeSchedule(Schedule.Update.main());
-
-        const elapsed = start.untilNow(init.io, .awake);
-        const elapsed_ns: u64 = @intCast(elapsed.toNanoseconds());
-
-        total_ns += elapsed_ns;
-
-        const entities_per_second = @as(f64, @floatFromInt(entity_count)) * std.time.ns_per_s / @as(f64, @floatFromInt(elapsed_ns));
-
-        std.debug.print("Iteration {d}: {f} ({d:.0} entities/sec)\n", .{ i + 1, elapsed, entities_per_second });
-    }
-
-    const average_ns = total_ns / benchmark_iterations;
-    const average_entities_per_second = @as(f64, @floatFromInt(entity_count)) * std.time.ns_per_s / @as(f64, @floatFromInt(average_ns));
-
-    std.debug.print("\nAverage: {d:.3}ms ({d:.0} entities/sec)\n", .{
-        @as(f64, @floatFromInt(average_ns)) / std.time.ns_per_ms,
-        average_entities_per_second,
-    });
+    app.run();
 }

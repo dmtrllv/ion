@@ -58,6 +58,18 @@ pub fn build(b: *std.Build) void {
         exe.root_module.linkSystemLibrary("vulkan", .{});
     }
 
+    const zglfw = b.dependency("zglfw", .{
+        .target = target,
+        .optimize = optimize,
+        .import_vulkan = true,
+    });
+
+    const zglfw_mod = zglfw.module("root");
+    zglfw_mod.addImport("vulkan", vulkan);
+
+    exe.root_module.addImport("zglfw", zglfw_mod);
+    exe.root_module.linkLibrary(zglfw.artifact("glfw"));
+
     b.installArtifact(exe);
 
     const run_step = b.step("run", "Run the app");

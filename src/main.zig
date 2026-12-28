@@ -59,6 +59,8 @@ fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(
         return;
     }
 
+    std.log.debug("velocity {f}", .{velocity});
+
     while (iter.next()) |components| {
         var transform = components[0];
         const player = components[1];

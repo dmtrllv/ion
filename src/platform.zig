@@ -30,6 +30,10 @@ pub const GlfwPlatform = struct {
             }
         }
 
+        if (window) |w| {
+            _ = w.setKeyCallback(keyCallback);
+        }
+
         return .{
             .window = window,
             .input = try app.registerResource(Input),
@@ -45,14 +49,16 @@ pub const GlfwPlatform = struct {
     }
 
     fn keyCallback(_: *glfw.Window, key: glfw.Key, _: c_int, action: glfw.Action, _: glfw.Mods) callconv(.c) void {
-        if (key < 0 or key >= 256)
+        const key_code = @backingInt(key);
+
+        if (key_code < 0 or key_code >= 256)
             return;
 
         const buffer = GlfwPlatform._recording_buffer orelse return;
 
         switch (action) {
-            .press => buffer[@intCast(key)] = true,
-            .release => buffer[@intCast(key)] = false,
+            .press => buffer[@intCast(key_code)] = true,
+            .release => buffer[@intCast(key_code)] = false,
             .repeat => {},
         }
     }

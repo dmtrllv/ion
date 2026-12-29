@@ -13,7 +13,7 @@ const Arch = @import("arch.zig").Arch;
 const Platform = @import("platform.zig").Platform;
 const ResourceInfo = @import("resource.zig").ResourceInfo;
 const ResourceAccess = @import("resource.zig").ResourceAccess;
-const ArgsType = @import("system.zig").ArgsType;
+const argsType = @import("system.zig").argsType;
 const AppWorld = @import("world.zig").AppWorld;
 const ResourceCtx = @import("resource.zig").ResourceCtx;
 
@@ -79,7 +79,7 @@ pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Co
     const World = AppWorld(PlatformImpl);
     const world = try World.create(allocator, app);
 
-    _ = try app.registerResourcePointer(World, world);
+    _ = try app.registerResourcePtr(World, world);
 
     return @ptrCast(app);
 }
@@ -113,6 +113,14 @@ pub fn InternalApp(comptime PlatformType: type) type {
             pub fn getResource(self: *ResourceCtxImpl.Ctx, comptime ResourceType: type) anyerror!*ResourceType {
                 return self.app.getResource(ResourceType) orelse
                     return error.ResourceNotRegistered;
+            }
+
+            pub fn allocator(self: *ResourceCtxImpl.Ctx) std.mem.Allocator {
+                return self.app.allocator();
+            }
+
+            pub fn io(self: *ResourceCtxImpl.Ctx) std.Io {
+                return self.app.io;
             }
         };
 
@@ -157,10 +165,6 @@ pub fn InternalApp(comptime PlatformType: type) type {
             return self.arena.allocator();
         }
 
-        pub fn ioContext(self: *Self) std.Io {
-            return self.io;
-        }
-
         pub fn register(self: *Self, schedule: anytype, comptime system: anytype) anyerror!SystemId {
             if (@typeInfo(@TypeOf(system)) != .@"fn")
                 @compileError("Expected a function!");
@@ -170,7 +174,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             validateSystem(fn_info);
 
             const gpa = self.allocator();
-            const Args = ArgsType(fn_info);
+            const Args = argsType(fn_info);
 
             const args = try gpa.create(Args);
 
@@ -348,7 +352,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             return instance;
         }
 
-        fn registerResourcePointer(self: *Self, comptime ResourceType: type, resource: *ResourceType) !*ResourceType {
+        fn registerResourcePtr(self: *Self, comptime ResourceType: type, resource: *ResourceType) !*ResourceType {
             const gpa = self.allocator();
             const name = @typeName(ResourceType);
 

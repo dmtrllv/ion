@@ -48,7 +48,7 @@ pub fn validateSystem(comptime fn_info: std.builtin.Type.Fn) void {
         @compileError("Systems can only have one Query!");
 }
 
-pub fn ArgsType(comptime fn_info: std.builtin.Type.Fn) type {
+pub fn argsType(comptime fn_info: std.builtin.Type.Fn) type {
     var types: [fn_info.param_types.len]type = undefined;
 
     inline for (fn_info.param_types, 0..) |param_type, i| {
@@ -66,7 +66,7 @@ pub fn createSystem(comptime system: anytype) *const fn (*anyopaque) anyerror!vo
 
     return struct {
         fn call(data: *anyopaque) !void {
-            const Args = ArgsType(fn_info);
+            const Args = argsType(fn_info);
             const args: *Args = @ptrCast(@alignCast(data));
 
             return @call(.auto, system, args.*);

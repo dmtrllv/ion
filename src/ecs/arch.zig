@@ -74,10 +74,10 @@ pub const Arch = struct {
         const block = &self.blocks.items[block_index];
 
         inline for (components, 0..) |component, i| {
-            const component_index = component_indices[i];
-            const info = self.components.items[component_index];
+            const index = component_indices[i];
+            const info = self.components.items[index];
 
-            const dst = block.columns.items[component_index].ptr + slot * info.size;
+            const dst = block.columns.items[index].ptr + slot * info.size;
             const src: [*]const u8 = @ptrCast(&component);
 
             @memcpy(dst[0..info.size], src[0..info.size]);
@@ -174,15 +174,10 @@ pub const Arch = struct {
         return self.blocks.items[block_index].top_ptr;
     }
 
-    pub fn componentPtr(
-        self: *Arch,
-        block_index: usize,
-        slot: usize,
-        component_index: usize,
-    ) [*]u8 {
-        const info = self.components.items[component_index];
+    pub fn componentPtr(self: *Arch, block_index: usize, slot: usize, index: usize) [*]u8 {
+        const info = self.components.items[index];
 
-        return self.blocks.items[block_index].columns.items[component_index].ptr + slot * info.size;
+        return self.blocks.items[block_index].columns.items[index].ptr + slot * info.size;
     }
 };
 
@@ -202,16 +197,9 @@ const ArchBlock = struct {
 
             const alignment = std.mem.Alignment.fromByteUnits(component.alignment);
 
-            const ptr = allocator.rawAlloc(
-                size,
-                alignment,
-                @returnAddress(),
-            ) orelse return error.OutOfMemory;
+            const ptr = allocator.rawAlloc(size, alignment, @returnAddress()) orelse return error.OutOfMemory;
 
-            try block.columns.append(
-                allocator,
-                ptr[0..size],
-            );
+            try block.columns.append(allocator, ptr[0..size]);
         }
 
         return block;

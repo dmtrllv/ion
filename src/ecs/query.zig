@@ -3,7 +3,7 @@ const std = @import("std");
 const ComponentId = @import("component.zig").ComponentId;
 const Arch = @import("arch.zig").Arch;
 
-const validatePOD = @import("utils").types.validatePOD;
+const validatePod = @import("utils").types.validatePod;
 
 pub const QueryMarker = opaque {};
 
@@ -33,9 +33,7 @@ pub fn QueryIterator(comptime Components: anytype) type {
 
                 if (!self.mapping_ready) {
                     inline for (Components, 0..) |_, i| {
-                        self.component_indices[i] = arch.componentIndex(
-                            self.query.components.items[i].id,
-                        ) orelse unreachable;
+                        self.component_indices[i] = arch.componentIndex(self.query.components.items[i].id) orelse unreachable;
                     }
 
                     self.mapping_ready = true;
@@ -61,11 +59,7 @@ pub fn QueryIterator(comptime Components: anytype) type {
                 var result: @Tuple(&Components) = undefined;
 
                 inline for (Components, 0..) |_, i| {
-                    const ptr = arch.componentPtr(
-                        self.block_index,
-                        slot,
-                        self.component_indices[i],
-                    );
+                    const ptr = arch.componentPtr(self.block_index, slot, self.component_indices[i]);
 
                     result[i] = @ptrCast(@alignCast(ptr));
                 }
@@ -83,7 +77,7 @@ pub fn Query(comptime Components: anytype) type {
         if (@typeInfo(Component) != .pointer)
             @compileError("Query components must be pointers!");
 
-        validatePOD(@typeInfo(Component).pointer.child);
+        validatePod(@typeInfo(Component).pointer.child);
     }
 
     return struct {

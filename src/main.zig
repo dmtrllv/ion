@@ -1,7 +1,6 @@
 const std = @import("std");
 
 const createApp = @import("ecs").createApp;
-
 const Query = @import("ecs").Query;
 const Resource = @import("ecs").Resource;
 const Schedule = @import("ecs").Schedule;
@@ -104,9 +103,7 @@ fn benchmark(time: Resource(*const Time)) void {
 }
 
 fn initWorld(world: Resource(*World)) !void {
-    const entity_count = 4096;
-
-    for (0..entity_count) |_| {
+    for (0..4096) |_| {
         _ = try world.spawn(.{
             Transform{},
             Velocity{},

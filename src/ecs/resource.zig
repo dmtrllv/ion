@@ -1,3 +1,5 @@
+const std = @import("std");
+
 const SystemId = @import("system.zig").SystemId;
 
 pub const ResourceInfo = struct {
@@ -57,6 +59,18 @@ pub fn ResourceCtx(comptime Impl: type) type {
 
         pub fn getResource(self: *Self, comptime ResourceType: type) !*ResourceType {
             return self.impl().getResource(ResourceType);
+        }
+
+        pub fn appAllocator(self: *Self) std.mem.Allocator {
+            return self.impl().allocator();
+        }
+
+        pub fn createArenaAllocator(self: *Self) std.heap.ArenaAllocator {
+            return std.heap.ArenaAllocator.init(self.impl().parentAllocator());
+        }
+
+        pub fn io(self: *Self) std.Io {
+            return self.impl().io;
         }
     };
 }

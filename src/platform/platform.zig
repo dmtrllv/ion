@@ -28,7 +28,7 @@ pub const GlfwPlatform = struct {
 
     window: *Window,
     input: *Input,
-    threadPool: ThreadPool,
+    thread_pool: ThreadPool,
 
     var _recording_buffer: ?*Input.KeyboardBuffer = null;
 
@@ -58,14 +58,14 @@ pub const GlfwPlatform = struct {
 
         glfw.windowHint(.client_api, .no_api);
 
-        const platformConfig = config orelse Config{};
-        const glfwConfig = platformConfig.implementation;
+        const platform_config = config orelse Config{};
+        const glfw_config = platform_config.implementation;
 
-        const window = try createWindow(platformConfig.window);
+        const window = try createWindow(platform_config.window);
 
         _ = window.setKeyCallback(keyCallback);
 
-        const threads = glfwConfig.threads orelse GlfwConfig.defaultThreadCount();
+        const threads = glfw_config.threads orelse GlfwConfig.defaultThreadCount();
 
         _ = try app.register(Schedule.Start.pre(.{}), Time.start);
         _ = try app.register(Schedule.Update.pre(.{}), Time.update);
@@ -73,12 +73,12 @@ pub const GlfwPlatform = struct {
         return .{
             .window = try app.registerResource(Window, .{ .handle = window }),
             .input = try app.initResource(Input),
-            .threadPool = try ThreadPool.init(app.ioContext(), app.allocator(), threads),
+            .thread_pool = try ThreadPool.init(app.io, app.allocator(), threads),
         };
     }
 
     pub fn deinit(self: *GlfwPlatform) void {
-        self.threadPool.deinit();
+        self.thread_pool.deinit();
         self.window.handle.destroy();
         _recording_buffer = null;
         glfw.terminate();
@@ -104,25 +104,25 @@ pub const GlfwPlatform = struct {
 
         const allocator = app.allocator();
 
-        try graph.execute(.Init, .Pre, &self.threadPool, allocator);
-        try graph.execute(.Init, .Main, &self.threadPool, allocator);
-        try graph.execute(.Init, .Post, &self.threadPool, allocator);
+        try graph.execute(.Init, .Pre, &self.thread_pool, allocator);
+        try graph.execute(.Init, .Main, &self.thread_pool, allocator);
+        try graph.execute(.Init, .Post, &self.thread_pool, allocator);
 
         while (!self.window.handle.shouldClose()) {
             GlfwPlatform._recording_buffer = self.input.swap();
             glfw.pollEvents();
 
-            try graph.execute(.Update, .Pre, &self.threadPool, allocator);
-            try graph.execute(.Update, .Main, &self.threadPool, allocator);
-            try graph.execute(.Update, .Post, &self.threadPool, allocator);
+            try graph.execute(.Update, .Pre, &self.thread_pool, allocator);
+            try graph.execute(.Update, .Main, &self.thread_pool, allocator);
+            try graph.execute(.Update, .Post, &self.thread_pool, allocator);
 
-            try graph.execute(.Render, .Pre, &self.threadPool, allocator);
-            try graph.execute(.Render, .Main, &self.threadPool, allocator);
-            try graph.execute(.Render, .Post, &self.threadPool, allocator);
+            try graph.execute(.Render, .Pre, &self.thread_pool, allocator);
+            try graph.execute(.Render, .Main, &self.thread_pool, allocator);
+            try graph.execute(.Render, .Post, &self.thread_pool, allocator);
         }
 
-        try graph.execute(.Stop, .Pre, &self.threadPool, allocator);
-        try graph.execute(.Stop, .Main, &self.threadPool, allocator);
-        try graph.execute(.Stop, .Post, &self.threadPool, allocator);
+        try graph.execute(.Stop, .Pre, &self.thread_pool, allocator);
+        try graph.execute(.Stop, .Main, &self.thread_pool, allocator);
+        try graph.execute(.Stop, .Post, &self.thread_pool, allocator);
     }
 };

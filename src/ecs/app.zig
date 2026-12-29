@@ -218,6 +218,37 @@ pub fn App(comptime PlatformType: type) type {
             return resource;
         }
 
+        pub fn registerResourceInstance(
+            self: *Self,
+            comptime ResourceType: type,
+            resource: ResourceType,
+        ) !*ResourceType {
+            const gpa = self.allocator();
+            const name = @typeName(ResourceType);
+
+            if (self.resources.contains(name)) {
+                return error.ResourceAlreadyRegistered;
+            }
+
+            log.debug("Registering Resource: {s}", .{name});
+
+            const instance = try gpa.create(ResourceType);
+            errdefer gpa.destroy(instance);
+
+            instance.* = resource;
+
+            const info = try gpa.create(ResourceInfo);
+            errdefer gpa.destroy(info);
+
+            info.* = .{
+                .ptr = instance,
+            };
+
+            try self.resources.put(gpa, name, info);
+
+            return instance;
+        }
+
         fn registerQuery(self: *Self, comptime QueryType: type) !*QueryInfo {
             const gpa = self.allocator();
 

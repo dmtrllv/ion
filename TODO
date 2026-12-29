@@ -1,0 +1,6 @@
+ecs:
+	☐ add a World Resource
+	☐ make App -> InternalApp and expose an opaque App struct
+	☐ add modules that gets access to App and can register its systems and resources
+	☐ only allow spawning entities in systems trought the World Resource
+

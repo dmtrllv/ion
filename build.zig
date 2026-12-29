@@ -27,6 +27,16 @@ pub fn build(b: *std.Build) void {
     platform.addImport("utils", utils);
     platform.addImport("ecs", ecs);
 
+    const renderer = b.createModule(.{
+        .root_source_file = b.path("src/renderer/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    renderer.addImport("utils", utils);
+    renderer.addImport("ecs", ecs);
+    renderer.addImport("platform", platform);
+
     const exe = b.addExecutable(.{
         .name = "ion",
         .root_module = b.createModule(.{
@@ -38,6 +48,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "utils", .module = utils },
                 .{ .name = "ecs", .module = ecs },
                 .{ .name = "platform", .module = platform },
+                .{ .name = "renderer", .module = renderer },
             },
         }),
     });
@@ -79,6 +90,8 @@ pub fn build(b: *std.Build) void {
 
     platform.addImport("zglfw", zglfw_mod);
     platform.linkLibrary(zglfw.artifact("glfw"));
+
+    renderer.addImport("vulkan", vulkan);
 
     b.installArtifact(exe);
 

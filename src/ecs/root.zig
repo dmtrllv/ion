@@ -6,5 +6,6 @@ pub const SchedulePoint = @import("schedule.zig").SchedulePoint;
 pub const SchedulePhase = @import("schedule.zig").SchedulePhase;
 pub const Platform = @import("platform.zig").Platform;
 pub const PlatformConfig = @import("platform.zig").PlatformConfig;
+pub const WindowConfig = @import("platform.zig").WindowConfig;
 pub const Resource = @import("resource.zig").Resource;
 pub const SystemId = @import("system.zig").SystemId;

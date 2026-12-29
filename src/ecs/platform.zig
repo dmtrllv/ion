@@ -1,5 +1,3 @@
-const App = @import("app.zig").App;
-
 pub fn Platform(comptime impl: type) type {
     return struct {
         const Self = @This();
@@ -26,7 +24,7 @@ pub fn Platform(comptime impl: type) type {
 
 pub fn PlatformConfig(comptime ImplConfig: type) type {
     return struct {
-        window: ?WindowConfig = null,
+        window: WindowConfig = .{},
         implementation: ImplConfig = .{},
     };
 }

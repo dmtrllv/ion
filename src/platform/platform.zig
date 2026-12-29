@@ -3,12 +3,17 @@ const glfw = @import("zglfw");
 
 const Platform = @import("ecs").Platform;
 const PlatformConfig = @import("ecs").PlatformConfig;
+const WindowConfig = @import("ecs").WindowConfig;
 const Schedule = @import("ecs").Schedule;
 
 const ThreadPool = @import("thread_pool.zig").ThreadPool;
 const Input = @import("input.zig").Input;
 const ExecutionGraph = @import("execution_graph.zig").ExecutionGraph;
 const Time = @import("time.zig").Time;
+
+pub const Window = struct {
+    handle: *glfw.Window,
+};
 
 pub const GlfwPlatform = struct {
     pub const GlfwConfig = struct {
@@ -21,34 +26,44 @@ pub const GlfwPlatform = struct {
 
     pub const Config = PlatformConfig(GlfwConfig);
 
-    window: ?*glfw.Window,
+    window: *Window,
     input: *Input,
     threadPool: ThreadPool,
 
     var _recording_buffer: ?*Input.KeyboardBuffer = null;
 
+    fn errorCallback(code: c_int, description: ?[*:0]const u8) callconv(.c) void {
+        if (description) |message| {
+            std.debug.print("GLFW error {}: {s}\n", .{ code, message });
+        } else {
+            std.debug.print("GLFW error {}: (no description)\n", .{code});
+        }
+    }
+
+    fn createWindow(config: WindowConfig) !*glfw.Window {
+        if (config.fullscreen) {
+            const monitor = glfw.Monitor.getPrimary() orelse return error.NoPrimaryMonitor;
+            const mode = try monitor.getVideoMode();
+            glfw.windowHint(.decorated, false);
+            return glfw.Window.create(mode.width, mode.height, config.title, null, null);
+        } else {
+            return glfw.Window.create(config.width, config.height, config.title, null, null);
+        }
+    }
+
     pub fn init(app: anytype, config: ?Config) !GlfwPlatform {
+        _ = glfw.setErrorCallback(errorCallback);
+
         try glfw.init();
 
-        var window: ?*glfw.Window = null;
+        glfw.windowHint(.client_api, .no_api);
 
         const platformConfig = config orelse Config{};
         const glfwConfig = platformConfig.implementation;
 
-        if (platformConfig.window) |winConfig| {
-            if (winConfig.fullscreen) {
-                const monitor = glfw.Monitor.getPrimary() orelse return error.NoPrimaryMonitor;
-                const mode = try monitor.getVideoMode();
-                glfw.windowHint(.decorated, false);
-                window = try glfw.Window.create(mode.width, mode.height, winConfig.title, null, null);
-            } else {
-                window = try glfw.Window.create(winConfig.width, winConfig.height, winConfig.title, null, null);
-            }
-        }
+        const window = try createWindow(platformConfig.window);
 
-        if (window) |w| {
-            _ = w.setKeyCallback(keyCallback);
-        }
+        _ = window.setKeyCallback(keyCallback);
 
         const threads = glfwConfig.threads orelse GlfwConfig.defaultThreadCount();
 
@@ -56,7 +71,7 @@ pub const GlfwPlatform = struct {
         _ = try app.register(Schedule.Update.pre(.{}), Time.update);
 
         return .{
-            .window = window,
+            .window = try app.registerResourceInstance(Window, .{ .handle = window }),
             .input = try app.registerResource(Input),
             .threadPool = try ThreadPool.init(app.ioContext(), app.allocator(), threads),
         };
@@ -64,12 +79,8 @@ pub const GlfwPlatform = struct {
 
     pub fn deinit(self: *GlfwPlatform) void {
         self.threadPool.deinit();
-
-        if (self.window) |w| {
-            w.destroy();
-        }
-
-        GlfwPlatform._recording_buffer = null;
+        self.window.handle.destroy();
+        _recording_buffer = null;
         glfw.terminate();
     }
 
@@ -79,7 +90,7 @@ pub const GlfwPlatform = struct {
         if (key_code < 0 or key_code >= 256)
             return;
 
-        const buffer = GlfwPlatform._recording_buffer orelse return;
+        const buffer = _recording_buffer orelse return;
 
         switch (action) {
             .press => buffer[@intCast(key_code)] = true,
@@ -97,9 +108,7 @@ pub const GlfwPlatform = struct {
         try graph.execute(.Init, .Main, &self.threadPool, allocator);
         try graph.execute(.Init, .Post, &self.threadPool, allocator);
 
-        const window = self.window orelse return;
-
-        while (!window.shouldClose()) {
+        while (!self.window.handle.shouldClose()) {
             GlfwPlatform._recording_buffer = self.input.swap();
             glfw.pollEvents();
 

@@ -100,7 +100,7 @@ pub fn main(init: std.process.Init) !void {
     const config = GlfwPlatform.Config{
         .window = .{
             .title = "Ion Game",
-            .fullscreen = true,
+            .fullscreen = false,
         },
     };
 

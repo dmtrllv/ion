@@ -10,6 +10,7 @@ fn getInstanceProcAddr(instance: ?vk.Instance, procname: [*:0]const u8) vk.PfnVo
 
 pub const VulkanContext = struct {
     instance: vk.Instance,
+    instance_wrapper: vk.InstanceWrapper,
     //surface: vk.SurfaceKHR,
     //vki: vk.InstanceWrapper,
 
@@ -20,10 +21,27 @@ pub const VulkanContext = struct {
     //queue: vk.Queue,
     //queue_family: u32,
 
-    pub fn init(_: std.mem.Allocator) !VulkanContext {
+    pub fn init(_: std.mem.Allocator, window: *glfw.Window) !VulkanContext {
         if (!glfw.isVulkanSupported())
             return error.VulkanUnavailable;
 
+        const instance = try createInstance();
+
+        const instance_wrapper = vk.InstanceWrapper.load(instance, getInstanceProcAddr);
+        errdefer instance_wrapper.destroyInstance(instance, null);
+
+        var surface: vk.SurfaceKHR = undefined;
+
+        try glfw.createWindowSurface(instance, window, null, &surface);
+
+        errdefer instance_wrapper.destroySurfaceKHR(instance, surface, null);
+
+        return .{
+            .instance = instance,
+        };
+    }
+
+    fn createInstance() !vk.Instance {
         const extensions = try glfw.getRequiredInstanceExtensions();
 
         const vkb = vk.BaseWrapper.load(getInstanceProcAddr);
@@ -42,10 +60,8 @@ pub const VulkanContext = struct {
             .pp_enabled_extension_names = extensions.ptr,
         };
 
-        const instance = try vkb.createInstance(&create_info, null);
-
-        return .{
-            .instance = instance,
-        };
+        try vkb.createInstance(&create_info, null);
     }
+
+    fn deinit(_: *VulkanContext) void {}
 };

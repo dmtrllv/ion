@@ -4,7 +4,7 @@ pub const Input = struct {
     _keyboardBuffers: [2]Input.KeyboardBuffer = @splat(@splat(false)),
     _activeBuffer: u1 = 0,
 
-    pub fn init() Input {
+    pub fn init(_: anytype) !Input {
         return .{};
     }
 

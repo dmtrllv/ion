@@ -1,3 +1,5 @@
+const SystemId = @import("system.zig").SystemId;
+
 pub const ResourceInfo = struct {
     ptr: *anyopaque,
 };
@@ -30,5 +32,31 @@ pub fn isResource(comptime T: type) bool {
     return switch (@typeInfo(Child)) {
         .@"struct", .@"enum", .@"union", .@"opaque" => true,
         else => false,
+    };
+}
+
+pub fn ResourceCtx(comptime Impl: type) type {
+    return opaque {
+        const Self = @This();
+
+        fn impl(self: *Self) *Impl {
+            return @ptrCast(@alignCast(self));
+        }
+
+        pub fn register(self: *Self, schedule: anytype, comptime system: anytype) anyerror!SystemId {
+            return self.impl().register(schedule, system);
+        }
+
+        pub fn initResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+            return self.impl().initResource(ResourceType);
+        }
+
+        pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
+            return self.impl().registerResource(ResourceType, resource);
+        }
+
+        pub fn getResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+            return self.impl().getResource(ResourceType);
+        }
     };
 }

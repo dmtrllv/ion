@@ -15,6 +15,7 @@ const ResourceInfo = @import("resource.zig").ResourceInfo;
 const ResourceAccess = @import("resource.zig").ResourceAccess;
 const ArgsType = @import("system.zig").ArgsType;
 const AppWorld = @import("world.zig").AppWorld;
+const ResourceCtx = @import("resource.zig").ResourceCtx;
 
 const validateSystem = @import("system.zig").validateSystem;
 const createSystem = @import("system.zig").createSystem;
@@ -52,11 +53,11 @@ pub fn App(comptime PlatformImpl: type) type {
             return self.impl().register(schedule, system);
         }
 
-        pub fn initResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+        pub fn initResource(self: *Self, comptime ResourceType: type) anyerror!*ResourceType {
             return self.impl().initResource(ResourceType);
         }
 
-        pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
+        pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) anyerror!*ResourceType {
             return self.impl().registerResource(ResourceType, resource);
         }
 
@@ -83,14 +84,39 @@ pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Co
     return @ptrCast(app);
 }
 
-const OrderingEdge = struct {
-    from: SystemId,
-    to: SystemId,
-};
-
 pub fn InternalApp(comptime PlatformType: type) type {
+    const OrderingEdge = struct {
+        from: SystemId,
+        to: SystemId,
+    };
+
     return struct {
         const Self = @This();
+
+        const ResourceCtxImpl = struct {
+            const Ctx = @This();
+
+            app: *Self,
+
+            pub fn register(self: *ResourceCtxImpl.Ctx, schedule: anytype, comptime system: anytype) !SystemId {
+                return self.app.register(schedule, system);
+            }
+
+            pub fn initResource(self: *ResourceCtxImpl.Ctx, comptime ResourceType: type) anyerror!*ResourceType {
+                return self.app.initResource(ResourceType);
+            }
+
+            pub fn registerResource(self: *ResourceCtxImpl.Ctx, comptime ResourceType: type, resource: ResourceType) anyerror!*ResourceType {
+                return self.app.registerResource(ResourceType, resource);
+            }
+
+            pub fn getResource(self: *ResourceCtxImpl.Ctx, comptime ResourceType: type) anyerror!*ResourceType {
+                return self.app.getResource(ResourceType) orelse
+                    return error.ResourceNotRegistered;
+            }
+        };
+
+        const Ctx = ResourceCtx(ResourceCtxImpl);
 
         io: std.Io,
         platform: PlatformType,
@@ -135,7 +161,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             return self.io;
         }
 
-        pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {
+        pub fn register(self: *Self, schedule: anytype, comptime system: anytype) anyerror!SystemId {
             if (@typeInfo(@TypeOf(system)) != .@"fn")
                 @compileError("Expected a function!");
 
@@ -258,7 +284,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             return @ptrCast(@alignCast(info.ptr));
         }
 
-        pub fn initResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+        pub fn initResource(self: *Self, comptime ResourceType: type) anyerror!*ResourceType {
             if (!@hasDecl(ResourceType, "init"))
                 @compileError("Resource type must provide init()!");
 
@@ -274,14 +300,23 @@ pub fn InternalApp(comptime PlatformType: type) type {
             const resource = try gpa.create(ResourceType);
             errdefer gpa.destroy(resource);
 
-            resource.* = ResourceType.init();
-
             const info = try gpa.create(ResourceInfo);
+            errdefer gpa.destroy(info);
+
             info.* = .{
-                .ptr = resource,
+                .ptr = @ptrCast(resource),
             };
 
             try self.resources.put(gpa, name, info);
+            errdefer _ = self.resources.remove(name);
+
+            var ctx_impl: ResourceCtxImpl = .{
+                .app = self,
+            };
+
+            const ctx: *Ctx = @ptrCast(&ctx_impl);
+
+            resource.* = try ResourceType.init(ctx);
 
             return resource;
         }

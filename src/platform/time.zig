@@ -8,7 +8,7 @@ pub const Time = struct {
     delta: u64 = 0,
     last: u64 = 0,
 
-    pub fn init() Time {
+    pub fn init(_: anytype) !Time {
         return .{};
     }
 

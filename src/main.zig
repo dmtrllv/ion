@@ -14,6 +14,8 @@ const GlfwPlatform = @import("platform").GlfwPlatform;
 const Input = @import("platform").Input;
 const Time = @import("platform").Time;
 
+const Renderer = @import("renderer").Renderer;
+
 const World = AppWorld(GlfwPlatform);
 
 const Transform = struct {
@@ -125,6 +127,8 @@ pub fn main(init: std.process.Init) !void {
 
     var app = try createApp(GlfwPlatform, config, init.io, std.heap.page_allocator);
     defer app.deinit();
+
+    _ = try app.initResource(Renderer);
 
     _ = try app.register(Schedule.Start.pre(.{}), initWorld);
 

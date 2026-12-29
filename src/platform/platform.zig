@@ -71,8 +71,8 @@ pub const GlfwPlatform = struct {
         _ = try app.register(Schedule.Update.pre(.{}), Time.update);
 
         return .{
-            .window = try app.registerResourceInstance(Window, .{ .handle = window }),
-            .input = try app.registerResource(Input),
+            .window = try app.registerResource(Window, .{ .handle = window }),
+            .input = try app.initResource(Input),
             .threadPool = try ThreadPool.init(app.ioContext(), app.allocator(), threads),
         };
     }

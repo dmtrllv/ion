@@ -14,6 +14,7 @@ const Platform = @import("platform.zig").Platform;
 const ResourceInfo = @import("resource.zig").ResourceInfo;
 const ResourceAccess = @import("resource.zig").ResourceAccess;
 const ArgsType = @import("system.zig").ArgsType;
+const AppWorld = @import("world.zig").AppWorld;
 
 const validateSystem = @import("system.zig").validateSystem;
 const createSystem = @import("system.zig").createSystem;
@@ -29,8 +30,68 @@ const EntityLayout = struct {
     component_indices: []usize,
 };
 
-pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, io: std.Io, allocator: std.mem.Allocator) !App(Platform(PlatformImpl)) {
-    return App(Platform(PlatformImpl)).init(io, allocator, config);
+pub fn App(comptime PlatformImpl: type) type {
+    const Impl = InternalApp(Platform(PlatformImpl));
+
+    return opaque {
+        const Self = @This();
+
+        fn impl(self: *Self) *Impl {
+            return @ptrCast(@alignCast(self));
+        }
+
+        pub fn deinit(self: *Self) void {
+            const app = self.impl();
+            const app_allocator = app.app_allocator;
+
+            app.deinit();
+            app_allocator.destroy(app);
+        }
+
+        pub fn allocator(self: *Self) std.mem.Allocator {
+            return self.impl().allocator();
+        }
+
+        pub fn ioContext(self: *Self) std.Io {
+            return self.impl().ioContext();
+        }
+
+        pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {
+            return self.impl().register(schedule, system);
+        }
+
+        pub fn initResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+            return self.impl().initResource(ResourceType);
+        }
+
+        pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
+            return self.impl().registerResource(ResourceType, resource);
+        }
+
+        pub fn executeSchedule(self: *Self, schedule_point: anytype) !void {
+            return self.impl().executeSchedule(schedule_point);
+        }
+
+        pub fn run(self: *Self) !void {
+            return self.impl().run();
+        }
+    };
+}
+
+pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, io: std.Io, allocator: std.mem.Allocator) !*App(PlatformImpl) {
+    const Impl = InternalApp(Platform(PlatformImpl));
+
+    const app = try allocator.create(Impl);
+    errdefer allocator.destroy(app);
+
+    app.* = try Impl.init(io, allocator, config);
+    errdefer app.deinit();
+
+    _ = try app.registerResource(AppWorld(PlatformImpl), .{
+        .internal = app,
+    });
+
+    return @ptrCast(app);
 }
 
 const OrderingEdge = struct {
@@ -38,7 +99,7 @@ const OrderingEdge = struct {
     to: SystemId,
 };
 
-pub fn App(comptime PlatformType: type) type {
+pub fn InternalApp(comptime PlatformType: type) type {
     return struct {
         const Self = @This();
 
@@ -55,6 +116,7 @@ pub fn App(comptime PlatformType: type) type {
         resources: std.StringHashMapUnmanaged(*ResourceInfo) = .empty,
         system_count: u32 = 0,
         ordering_edges: std.ArrayList(OrderingEdge) = .empty,
+        app_allocator: std.mem.Allocator,
 
         pub fn init(io: std.Io, parent_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
             var self: Self = .{
@@ -62,7 +124,9 @@ pub fn App(comptime PlatformType: type) type {
                 .platform = undefined,
                 .arena = std.heap.ArenaAllocator.init(parent_allocator),
                 .schedules = @splat(@splat(.empty)),
+                .app_allocator = parent_allocator,
             };
+            errdefer self.arena.deinit();
 
             self.platform = try PlatformType.init(&self, config);
 
@@ -126,7 +190,12 @@ pub fn App(comptime PlatformType: type) type {
                     const ResourceType = pointer_info.child;
                     const name = @typeName(ResourceType);
 
-                    const resource = try self.registerResource(ResourceType);
+                    const resource = self.getResource(ResourceType) orelse
+                        if (comptime @hasDecl(ResourceType, "init"))
+                            try self.initResource(ResourceType)
+                        else
+                            return error.ResourceNotRegistered;
+
                     const info = self.resources.get(name) orelse unreachable;
 
                     resources[resource_index] = .{
@@ -193,7 +262,17 @@ pub fn App(comptime PlatformType: type) type {
             return id;
         }
 
-        pub fn registerResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+        fn getResource(self: *Self, comptime ResourceType: type) ?*ResourceType {
+            const name = @typeName(ResourceType);
+
+            const info = self.resources.get(name) orelse return null;
+            return @ptrCast(@alignCast(info.ptr));
+        }
+
+        pub fn initResource(self: *Self, comptime ResourceType: type) !*ResourceType {
+            if (!@hasDecl(ResourceType, "init"))
+                @compileError("Resource type must provide init()!");
+
             const gpa = self.allocator();
             const name = @typeName(ResourceType);
 
@@ -218,11 +297,7 @@ pub fn App(comptime PlatformType: type) type {
             return resource;
         }
 
-        pub fn registerResourceInstance(
-            self: *Self,
-            comptime ResourceType: type,
-            resource: ResourceType,
-        ) !*ResourceType {
+        pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
             const gpa = self.allocator();
             const name = @typeName(ResourceType);
 

@@ -2,7 +2,7 @@ const std = @import("std");
 
 pub const ThreadPool = struct {
     pub const Job = struct {
-        execute: *const fn (*anyopaque) void,
+        execute: *const fn (*anyopaque) anyerror!void,
         args: *anyopaque,
     };
 
@@ -16,6 +16,7 @@ pub const ThreadPool = struct {
         next_job: std.atomic.Value(usize) = .init(0),
         remaining: std.atomic.Value(usize) = .init(0),
         workers_remaining: usize = 0,
+        failure: ?anyerror = null,
     };
 
     state: *State,
@@ -69,7 +70,7 @@ pub const ThreadPool = struct {
         }
     }
 
-    pub fn run(self: *ThreadPool, jobs: []const Job) void {
+    pub fn run(self: *ThreadPool, jobs: []const Job) !void {
         if (jobs.len == 0)
             return;
 
@@ -81,6 +82,7 @@ pub const ThreadPool = struct {
         state.next_job.store(0, .monotonic);
         state.remaining.store(jobs.len, .release);
         state.workers_remaining = self.threads.len;
+        state.failure = null;
 
         state.generation += 1;
         state.condition.broadcast(state.io);
@@ -97,7 +99,13 @@ pub const ThreadPool = struct {
             state.condition.waitUncancelable(state.io, &state.mutex);
         }
 
+        const failure = state.failure;
+        state.failure = null;
+
         state.mutex.unlock(state.io);
+
+        if (failure) |err|
+            return err;
     }
 
     fn worker(state: *State) void {
@@ -139,7 +147,14 @@ pub const ThreadPool = struct {
 
             const job = jobs[index];
 
-            job.execute(job.args);
+            job.execute(job.args) catch |err| {
+                state.mutex.lockUncancelable(state.io);
+
+                if (state.failure == null)
+                    state.failure = err;
+
+                state.mutex.unlock(state.io);
+            };
 
             if (state.remaining.fetchSub(1, .acq_rel) == 1) {
                 state.mutex.lockUncancelable(state.io);

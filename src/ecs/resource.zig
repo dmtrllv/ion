@@ -16,9 +16,6 @@ pub fn Resource(comptime PointerType: type) type {
     if (info.pointer.size != .one)
         @compileError("Resource must use a single pointer!");
 
-    if (!@hasDecl(info.pointer.child, "init"))
-        @compileError("Resource type must provide init()!");
-
     return PointerType;
 }
 
@@ -31,7 +28,7 @@ pub fn isResource(comptime T: type) bool {
     const Child = info.pointer.child;
 
     return switch (@typeInfo(Child)) {
-        .@"struct", .@"enum", .@"union", .@"opaque" => @hasDecl(Child, "init"),
+        .@"struct", .@"enum", .@"union", .@"opaque" => true,
         else => false,
     };
 }

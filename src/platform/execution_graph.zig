@@ -8,7 +8,7 @@ const ThreadPool = @import("thread_pool.zig").ThreadPool;
 
 const Node = struct {
     id: SystemId,
-    execute: *const fn (*anyopaque) void,
+    execute: *const fn (*anyopaque) anyerror!void,
     args: *anyopaque,
     indegree: u32 = 0,
 };
@@ -243,7 +243,7 @@ const PhaseGraph = struct {
                 });
             }
 
-            thread_pool.run(jobs.items);
+            try thread_pool.run(jobs.items);
 
             start = end;
         }

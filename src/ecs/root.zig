@@ -9,3 +9,4 @@ pub const PlatformConfig = @import("platform.zig").PlatformConfig;
 pub const WindowConfig = @import("platform.zig").WindowConfig;
 pub const Resource = @import("resource.zig").Resource;
 pub const SystemId = @import("system.zig").SystemId;
+pub const AppWorld = @import("world.zig").AppWorld;

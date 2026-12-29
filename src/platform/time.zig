@@ -23,11 +23,19 @@ pub const Time = struct {
         time.last = time.now;
     }
 
-    pub fn deltaSeconds(self: *const Time) f32 {
+    pub fn deltaSec(self: *const Time) f32 {
         return @as(f32, @floatFromInt(self.delta)) / std.time.ns_per_s;
     }
 
-    pub fn elapsedSeconds(self: *const Time) f32 {
+    pub fn elapsedSec(self: *const Time) f32 {
         return @as(f32, @floatFromInt(self.now)) / std.time.ns_per_s;
+    }
+
+    pub fn deltaMs(self: *const Time) f32 {
+        return @as(f32, @floatFromInt(self.delta)) / std.time.ns_per_ms;
+    }
+
+    pub fn elapsedMs(self: *const Time) f32 {
+        return @as(f32, @floatFromInt(self.now)) / std.time.ns_per_ms;
     }
 };

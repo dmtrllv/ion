@@ -13,7 +13,7 @@ pub const SystemId = enum(u32) { _ };
 
 pub const System = struct {
     id: SystemId,
-    execute: *const fn (*anyopaque) void,
+    execute: *const fn (*anyopaque) anyerror!void,
     schedule: Schedule,
     phase: SchedulePhase,
     query: ?*QueryInfo,
@@ -59,17 +59,17 @@ pub fn ArgsType(comptime fn_info: std.builtin.Type.Fn) type {
     return @Tuple(&types);
 }
 
-pub fn createSystem(comptime system: anytype) *const fn (*anyopaque) void {
+pub fn createSystem(comptime system: anytype) *const fn (*anyopaque) anyerror!void {
     const fn_info = @typeInfo(@TypeOf(system)).@"fn";
 
     validateSystem(fn_info);
 
     return struct {
-        fn call(data: *anyopaque) void {
+        fn call(data: *anyopaque) !void {
             const Args = ArgsType(fn_info);
             const args: *Args = @ptrCast(@alignCast(data));
 
-            @call(.auto, system, args.*);
+            return @call(.auto, system, args.*);
         }
     }.call;
 }

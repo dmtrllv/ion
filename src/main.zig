@@ -5,6 +5,7 @@ const createApp = @import("ecs").createApp;
 const Query = @import("ecs").Query;
 const Resource = @import("ecs").Resource;
 const Schedule = @import("ecs").Schedule;
+const AppWorld = @import("ecs").AppWorld;
 
 const Vec3 = @import("utils").math.Vec3;
 const Vec2 = @import("utils").math.Vec2;
@@ -12,6 +13,8 @@ const Vec2 = @import("utils").math.Vec2;
 const GlfwPlatform = @import("platform").GlfwPlatform;
 const Input = @import("platform").Input;
 const Time = @import("platform").Time;
+
+const World = AppWorld(GlfwPlatform);
 
 const Transform = struct {
     position: Vec3 = Vec3.zero(),
@@ -41,7 +44,7 @@ const Player = struct {
     speed: f32 = 1,
 };
 
-fn update_velocity(query: Query(.{ *Transform, *const Velocity })) void {
+fn updateVelocity(query: Query(.{ *Transform, *const Velocity })) void {
     var iter = query.iter();
 
     while (iter.next()) |components| {
@@ -51,7 +54,7 @@ fn update_velocity(query: Query(.{ *Transform, *const Velocity })) void {
     }
 }
 
-fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(*const Input), time: Resource(*const Time)) void {
+fn updatePlayers(query: Query(.{ *Transform, *const Player }), input: Resource(*const Input), time: Resource(*const Time)) void {
     var iter = query.iter();
 
     var velocity = Vec3.zero();
@@ -67,18 +70,16 @@ fn update_players(query: Query(.{ *Transform, *const Player }), input: Resource(
     if (velocity.x == 0)
         return;
 
-    const delta = time.deltaSeconds();
+    const delta = time.deltaSec();
 
     if (iter.next()) |components| {
         const transform, const player = components;
 
-        const pos = transform.position.addAssign(&Vec3.scale(velocity, player.speed * delta));
-
-        std.log.debug("player position: {f}", .{pos});
+        _ = transform.position.addAssign(&Vec3.scale(velocity, player.speed * delta));
     }
 }
 
-fn update_spin(query: Query(.{*Spin})) void {
+fn updateSpin(query: Query(.{*Spin})) void {
     var iter = query.iter();
 
     while (iter.next()) |components| {
@@ -87,12 +88,30 @@ fn update_spin(query: Query(.{*Spin})) void {
     }
 }
 
-fn update_lifetime(query: Query(.{*Lifetime})) void {
+fn updateLifetime(query: Query(.{*Lifetime})) void {
     var iter = query.iter();
 
     while (iter.next()) |components| {
         const lifetime = components[0];
         lifetime.value += 1;
+    }
+}
+
+fn benchmark(time: Resource(*const Time)) void {
+    std.log.debug("elapsed {any} ms", .{time.deltaMs()});
+}
+
+fn initWorld(world: Resource(*World)) !void {
+    const entity_count = 4096;
+
+    for (0..entity_count) |_| {
+        _ = try world.spawn(.{
+            Transform{},
+            Velocity{},
+            Player{},
+            Spin{},
+            Lifetime{},
+        });
     }
 }
 
@@ -107,37 +126,15 @@ pub fn main(init: std.process.Init) !void {
     var app = try createApp(GlfwPlatform, config, init.io, std.heap.page_allocator);
     defer app.deinit();
 
-    const entity_count = 4096;
+    _ = try app.register(Schedule.Start.pre(.{}), initWorld);
 
-    for (0..entity_count) |_| {
-        _ = try app.entity(.{
-            Transform{},
-            Velocity{},
-            Player{},
-            Spin{},
-            Lifetime{},
-        });
-    }
+    const velocity_system = try app.register(Schedule.Update.main(.{}), updateVelocity);
 
-    const velocity_system = try app.register(
-        Schedule.Update.main(.{}),
-        update_velocity,
-    );
+    _ = try app.register(Schedule.Update.main(.{ .after = .{velocity_system} }), updatePlayers);
+    _ = try app.register(Schedule.Update.main(.{}), updateSpin);
+    _ = try app.register(Schedule.Update.main(.{}), updateLifetime);
 
-    _ = try app.register(
-        Schedule.Update.main(.{ .after = .{velocity_system} }),
-        update_players,
-    );
-
-    _ = try app.register(
-        Schedule.Update.main(.{}),
-        update_spin,
-    );
-
-    _ = try app.register(
-        Schedule.Update.main(.{}),
-        update_lifetime,
-    );
+    _ = try app.register(Schedule.Update.post(.{}), benchmark);
 
     try app.run();
 

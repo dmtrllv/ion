@@ -75,9 +75,10 @@ pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Co
     app.* = try Impl.init(io, allocator, config);
     errdefer app.deinit();
 
-    _ = try app.registerResource(AppWorld(PlatformImpl), .{
-        .internal = app,
-    });
+    const World = AppWorld(PlatformImpl);
+    const world = try World.create(allocator, app);
+
+    _ = try app.registerResourcePointer(World, world);
 
     return @ptrCast(app);
 }
@@ -310,6 +311,27 @@ pub fn InternalApp(comptime PlatformType: type) type {
             try self.resources.put(gpa, name, info);
 
             return instance;
+        }
+
+        fn registerResourcePointer(self: *Self, comptime ResourceType: type, resource: *ResourceType) !*ResourceType {
+            const gpa = self.allocator();
+            const name = @typeName(ResourceType);
+
+            if (self.resources.contains(name))
+                return error.ResourceAlreadyRegistered;
+
+            log.debug("Registering Resource: {s}", .{name});
+
+            const info = try gpa.create(ResourceInfo);
+            errdefer gpa.destroy(info);
+
+            info.* = .{
+                .ptr = @ptrCast(resource),
+            };
+
+            try self.resources.put(gpa, name, info);
+
+            return resource;
         }
 
         fn registerQuery(self: *Self, comptime QueryType: type) !*QueryInfo {

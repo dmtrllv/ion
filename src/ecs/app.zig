@@ -43,10 +43,10 @@ pub fn App(comptime PlatformImpl: type) type {
 
         pub fn deinit(self: *Self) void {
             const app = self.impl();
-            const app_allocator = app.app_allocator;
+            const root_allocator = app.root_allocator;
 
             app.deinit();
-            app_allocator.destroy(app);
+            root_allocator.destroy(app);
         }
 
         pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {
@@ -67,7 +67,9 @@ pub fn App(comptime PlatformImpl: type) type {
     };
 }
 
-pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, io: std.Io, allocator: std.mem.Allocator) !*App(PlatformImpl) {
+pub fn createApp(comptime PlatformImpl: type, config: ?Platform(PlatformImpl).Config, io: std.Io) !*App(PlatformImpl) {
+    const allocator = std.heap.smp_allocator;
+
     const Impl = InternalApp(Platform(PlatformImpl));
 
     const app = try allocator.create(Impl);
@@ -116,7 +118,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             }
 
             pub fn allocator(self: *ResourceCtxImpl.Ctx) std.mem.Allocator {
-                return self.app.allocator();
+                return self.app.root_allocator;
             }
 
             pub fn io(self: *ResourceCtxImpl.Ctx) std.Io {
@@ -139,15 +141,15 @@ pub fn InternalApp(comptime PlatformType: type) type {
         resources: std.StringHashMapUnmanaged(*ResourceInfo) = .empty,
         system_count: u32 = 0,
         ordering_edges: std.ArrayList(OrderingEdge) = .empty,
-        app_allocator: std.mem.Allocator,
+        root_allocator: std.mem.Allocator,
 
-        pub fn init(io: std.Io, parent_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
+        pub fn init(io: std.Io, root_allocator: std.mem.Allocator, config: ?PlatformType.Config) !Self {
             var self: Self = .{
                 .io = io,
                 .platform = undefined,
-                .arena = std.heap.ArenaAllocator.init(parent_allocator),
+                .arena = std.heap.ArenaAllocator.init(root_allocator),
                 .schedules = @splat(@splat(.empty)),
-                .app_allocator = parent_allocator,
+                .root_allocator = root_allocator,
             };
             errdefer self.arena.deinit();
 
@@ -161,7 +163,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             self.arena.deinit();
         }
 
-        pub fn allocator(self: *Self) std.mem.Allocator {
+        pub fn arenaAllocator(self: *Self) std.mem.Allocator {
             return self.arena.allocator();
         }
 
@@ -173,7 +175,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
 
             validateSystem(fn_info);
 
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const Args = argsType(fn_info);
 
             const args = try gpa.create(Args);
@@ -292,7 +294,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             if (!@hasDecl(ResourceType, "init"))
                 @compileError("Resource type must provide init()!");
 
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const name = @typeName(ResourceType);
 
             if (self.resources.get(name)) |info| {
@@ -326,7 +328,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
         }
 
         pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const name = @typeName(ResourceType);
 
             if (self.resources.contains(name)) {
@@ -353,7 +355,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
         }
 
         fn registerResourcePtr(self: *Self, comptime ResourceType: type, resource: *ResourceType) !*ResourceType {
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const name = @typeName(ResourceType);
 
             if (self.resources.contains(name))
@@ -374,7 +376,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
         }
 
         fn registerQuery(self: *Self, comptime QueryType: type) !*QueryInfo {
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
 
             const query = try gpa.create(QueryInfo);
             query.* = .{};
@@ -408,7 +410,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             if (!arch.matches(query))
                 return;
 
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
 
             try query.archetypes.append(gpa, arch);
             try arch.queries.append(gpa, query);
@@ -420,7 +422,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             if (self.component_ids.get(name)) |id|
                 return id;
 
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const id: ComponentId = @intCast(self.components.items.len);
 
             log.debug("Registering Component: {s}", .{name});
@@ -441,7 +443,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
             if (components.len == 0)
                 return error.EmptyArchetype;
 
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
 
             var bitmask: u64 = 0;
             var component_ids: [components.len]ComponentId = undefined;
@@ -491,7 +493,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
         }
 
         fn getEntityLayout(self: *Self, components: anytype) !*EntityLayout {
-            const gpa = self.allocator();
+            const gpa = self.arenaAllocator();
             const type_name = @typeName(@TypeOf(components));
 
             if (self.entity_layouts.get(type_name)) |layout|

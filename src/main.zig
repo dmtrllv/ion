@@ -122,7 +122,7 @@ pub fn main(init: std.process.Init) !void {
         },
     };
 
-    var app = try createApp(GlfwPlatform, config, init.io, std.heap.page_allocator);
+    var app = try createApp(GlfwPlatform, config, init.io);
     defer app.deinit();
 
     _ = try app.initResource(Renderer);

@@ -95,7 +95,7 @@ const PhaseGraph = struct {
     batch_ends: std.ArrayList(usize) = .empty,
 
     fn init(app: anytype, schedule: Schedule, phase: SchedulePhase) !PhaseGraph {
-        const allocator = app.allocator();
+        const allocator = app.arenaAllocator();
 
         var graph: PhaseGraph = .{};
 

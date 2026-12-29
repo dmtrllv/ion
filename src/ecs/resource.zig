@@ -61,12 +61,8 @@ pub fn ResourceCtx(comptime Impl: type) type {
             return self.impl().getResource(ResourceType);
         }
 
-        pub fn appAllocator(self: *Self) std.mem.Allocator {
+        pub fn allocator(self: *Self) std.mem.Allocator {
             return self.impl().allocator();
-        }
-
-        pub fn createArenaAllocator(self: *Self) std.heap.ArenaAllocator {
-            return std.heap.ArenaAllocator.init(self.impl().parentAllocator());
         }
 
         pub fn io(self: *Self) std.Io {

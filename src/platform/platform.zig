@@ -73,7 +73,7 @@ pub const GlfwPlatform = struct {
         return .{
             .window = try app.registerResource(Window, .{ .handle = window }),
             .input = try app.initResource(Input),
-            .thread_pool = try ThreadPool.init(app.io, app.allocator(), threads),
+            .thread_pool = try ThreadPool.init(app.io, app.arenaAllocator(), threads),
         };
     }
 
@@ -102,7 +102,7 @@ pub const GlfwPlatform = struct {
     pub fn run(self: *GlfwPlatform, app: anytype) !void {
         var graph = try ExecutionGraph.init(app);
 
-        const allocator = app.allocator();
+        const allocator = app.root_allocator;
 
         try graph.execute(.Init, .Pre, &self.thread_pool, allocator);
         try graph.execute(.Init, .Main, &self.thread_pool, allocator);

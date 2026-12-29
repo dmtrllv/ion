@@ -48,14 +48,6 @@ pub fn App(comptime PlatformImpl: type) type {
             app_allocator.destroy(app);
         }
 
-        pub fn allocator(self: *Self) std.mem.Allocator {
-            return self.impl().allocator();
-        }
-
-        pub fn ioContext(self: *Self) std.Io {
-            return self.impl().ioContext();
-        }
-
         pub fn register(self: *Self, schedule: anytype, comptime system: anytype) !SystemId {
             return self.impl().register(schedule, system);
         }
@@ -66,10 +58,6 @@ pub fn App(comptime PlatformImpl: type) type {
 
         pub fn registerResource(self: *Self, comptime ResourceType: type, resource: ResourceType) !*ResourceType {
             return self.impl().registerResource(ResourceType, resource);
-        }
-
-        pub fn executeSchedule(self: *Self, schedule_point: anytype) !void {
-            return self.impl().executeSchedule(schedule_point);
         }
 
         pub fn run(self: *Self) !void {
@@ -473,21 +461,6 @@ pub fn InternalApp(comptime PlatformType: type) type {
                 components,
                 layout.component_indices,
             );
-        }
-
-        pub fn executeSchedule(self: *Self, schedulePoint: anytype) !void {
-            const schedule_index = @backingInt(schedulePoint.schedule);
-            const phase_index = @backingInt(schedulePoint.phase);
-
-            for (self.schedules[schedule_index][phase_index].items) |system| {
-                for (self.arches.items) |group| {
-                    for (group.items) |arch| {
-                        arch.compact();
-                    }
-                }
-
-                system.execute(system.args);
-            }
         }
 
         pub fn run(self: *Self) !void {

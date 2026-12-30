@@ -3,9 +3,10 @@ const builtin = @import("builtin");
 const glfw = @import("zglfw");
 const vk = @import("vulkan");
 
+const log = std.log.scoped(.vulkan);
+
 fn getInstanceProcAddr(instance: ?vk.Instance, procname: [*:0]const u8) vk.PfnVoidFunction {
-    const fn_ptr = glfw.getInstanceProcAddress(instance orelse undefined, procname);
-    return @ptrCast(fn_ptr);
+    return @ptrCast(glfw.getInstanceProcAddress(instance orelse undefined, procname));
 }
 
 pub const Instance = struct {
@@ -106,13 +107,13 @@ pub const Instance = struct {
         const message = std.mem.span(message_ptr);
 
         if (severity.error_ext) {
-            std.log.err("Vulkan: {s}", .{message});
+            log.err("{s}", .{message});
         } else if (severity.warning_ext) {
-            std.log.warn("Vulkan: {s}", .{message});
+            log.warn("{s}", .{message});
         } else if (severity.info_ext) {
-            std.log.info("Vulkan: {s}", .{message});
+            log.info("{s}", .{message});
         } else {
-            std.log.debug("Vulkan: {s}", .{message});
+            log.debug("{s}", .{message});
         }
 
         return .false;

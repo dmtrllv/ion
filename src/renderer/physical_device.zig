@@ -60,14 +60,6 @@ pub const PhysicalDevice = struct {
                 const properties = properties2.properties;
                 const score = getDeviceScore(properties, driver_properties);
 
-                std.log.info("GPU: {s} (type: {}, vendor: 0x{x}, device: 0x{x}) score: {any}", .{
-                    std.mem.sliceTo(&properties.device_name, 0),
-                    properties.device_type,
-                    properties.vendor_id,
-                    properties.device_id,
-                    score,
-                });
-
                 if (best_device == null or score > best_score) {
                     best_score = score;
                     best_device = .{
@@ -79,8 +71,6 @@ pub const PhysicalDevice = struct {
                 break;
             }
         }
-
-        std.process.exit(0);
 
         return best_device orelse error.NoSuitablePhysicalDevice;
     }

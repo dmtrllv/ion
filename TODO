@@ -5,3 +5,6 @@ ecs:
 	✔ only allow spawning entities in systems trought the World Resource @done(26-12-29 11:52)
 	☐ separate resource registration from resource initialization
 	☐ check for cyclic resources dependencies
+
+scheduling:
+	☐ make systems run concurrently from the platforms eventloop

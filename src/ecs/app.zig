@@ -20,6 +20,7 @@ const ResourceCtx = @import("resource.zig").ResourceCtx;
 const validateSystem = @import("system.zig").validateSystem;
 const createSystem = @import("system.zig").createSystem;
 const isResource = @import("resource.zig").isResource;
+const hasResourceDeinit = @import("resource.zig").hasResourceDeinit;
 const isQuery = @import("query.zig").isQuery;
 
 const validateQuery = @import("query.zig").validateQuery;
@@ -159,6 +160,13 @@ pub fn InternalApp(comptime PlatformType: type) type {
         }
 
         pub fn deinit(self: *Self) void {
+            var iter = self.resources.iterator();
+            while (iter.next()) |r| {
+                const info = r.value_ptr.*;
+                if (info.deinit) |deinit_resource| {
+                    deinit_resource(info.ptr);
+                }
+            }
             self.platform.deinit();
             self.arena.deinit();
         }
@@ -309,8 +317,20 @@ pub fn InternalApp(comptime PlatformType: type) type {
             const info = try gpa.create(ResourceInfo);
             errdefer gpa.destroy(info);
 
+            var deinit_fn: ?*const fn (*anyopaque) void = null;
+
+            if (comptime hasResourceDeinit(ResourceType)) {
+                deinit_fn = struct {
+                    fn call(ctx: *anyopaque) void {
+                        const resource_ptr: *ResourceType = @ptrCast(@alignCast(ctx));
+                        resource_ptr.deinit();
+                    }
+                }.call;
+            }
+
             info.* = .{
                 .ptr = @ptrCast(resource),
+                .deinit = null,
             };
 
             try self.resources.put(gpa, name, info);
@@ -345,8 +365,20 @@ pub fn InternalApp(comptime PlatformType: type) type {
             const info = try gpa.create(ResourceInfo);
             errdefer gpa.destroy(info);
 
+            var deinit_fn: ?*const fn (*anyopaque) void = null;
+
+            if (comptime hasResourceDeinit(ResourceType)) {
+                deinit_fn = struct {
+                    fn call(ctx: *anyopaque) void {
+                        const resource_ptr: *ResourceType = @ptrCast(@alignCast(ctx));
+                        resource_ptr.deinit();
+                    }
+                }.call;
+            }
+
             info.* = .{
                 .ptr = instance,
+                .deinit = deinit_fn,
             };
 
             try self.resources.put(gpa, name, info);
@@ -366,9 +398,18 @@ pub fn InternalApp(comptime PlatformType: type) type {
             const info = try gpa.create(ResourceInfo);
             errdefer gpa.destroy(info);
 
-            info.* = .{
-                .ptr = @ptrCast(resource),
-            };
+            var deinit_fn: ?*const fn (*anyopaque) void = null;
+
+            if (comptime hasResourceDeinit(ResourceType)) {
+                deinit_fn = struct {
+                    fn call(ctx: *anyopaque) void {
+                        const resource_ptr: *ResourceType = @ptrCast(@alignCast(ctx));
+                        resource_ptr.deinit();
+                    }
+                }.call;
+            }
+
+            info.* = .{ .ptr = @ptrCast(resource), .deinit = deinit_fn };
 
             try self.resources.put(gpa, name, info);
 

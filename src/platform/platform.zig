@@ -60,21 +60,12 @@ pub const GlfwPlatform = struct {
         if (!glfw.Gamepad.updateMappings(GAMEPAD_MAPPINGS))
             return error.GamepadMappingFailed;
 
-        // Temporary OpenGL backend.
-        glfw.windowHint(.client_api, .opengl_api);
-        glfw.windowHint(.context_version_major, 3);
-        glfw.windowHint(.context_version_minor, 3);
-        glfw.windowHint(.opengl_profile, .opengl_core_profile);
-
-        // Vulkan backend:
-        // glfw.windowHint(.client_api, .no_api);
+        glfw.windowHint(.client_api, .no_api);
 
         const platform_config = config orelse Config{};
         const glfw_config = platform_config.implementation;
 
         const window = try createWindow(platform_config.window);
-
-        initOpenGL(window);
 
         _ = window.setKeyCallback(keyCallback);
 
@@ -131,15 +122,6 @@ pub const GlfwPlatform = struct {
         }
     }
 
-    fn initOpenGL(window: *glfw.Window) void {
-        glfw.makeContextCurrent(window);
-        glfw.swapInterval(1);
-    }
-
-    fn presentOpenGL(window: *glfw.Window) void {
-        window.swapBuffers();
-    }
-
     pub fn run(self: *GlfwPlatform, app: anytype) !void {
         var graph = try ExecutionGraph.init(app);
 
@@ -166,8 +148,6 @@ pub const GlfwPlatform = struct {
             try graph.execute(.Render, .Pre, &self.thread_pool, allocator);
             try graph.execute(.Render, .Main, &self.thread_pool, allocator);
             try graph.execute(.Render, .Post, &self.thread_pool, allocator);
-
-            presentOpenGL(self.window.handle);
         }
 
         try graph.execute(.Stop, .Pre, &self.thread_pool, allocator);

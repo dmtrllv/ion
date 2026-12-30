@@ -13,7 +13,7 @@ const GlfwPlatform = @import("platform").GlfwPlatform;
 const Input = @import("platform").Input;
 const Time = @import("platform").Time;
 
-//const Renderer = @import("renderer").Renderer;
+const Renderer = @import("renderer").Renderer;
 
 const World = AppWorld(GlfwPlatform);
 
@@ -142,7 +142,7 @@ pub fn main(init: std.process.Init) !void {
     var app = try createApp(GlfwPlatform, config, init.io);
     defer app.deinit();
 
-    //_ = try app.initResource(Renderer);
+    _ = try app.initResource(Renderer);
 
     _ = try app.register(Schedule.Start.pre(.{}), initWorld);
 

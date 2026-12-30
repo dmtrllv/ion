@@ -13,7 +13,7 @@ const GlfwPlatform = @import("platform").GlfwPlatform;
 const Input = @import("platform").Input;
 const Time = @import("platform").Time;
 
-const Renderer = @import("renderer").Renderer;
+//const Renderer = @import("renderer").Renderer;
 
 const World = AppWorld(GlfwPlatform);
 
@@ -68,6 +68,20 @@ fn updatePlayers(query: Query(.{ *Transform, *const Player }), input: Resource(*
         velocity.x += 1;
     }
 
+    //const gamepad_count = input.connectedGamepadCount();
+
+    //std.log.debug("gamepads: {any}", .{gamepad_count});
+
+    if (input.isGamepadConnected(0)) {
+        const axis = input.getGamepadAxis(0, .left_x);
+
+        if (@abs(axis) > 0.15) {
+            velocity.x += axis;
+        }
+    }
+
+    velocity.x = std.math.clamp(velocity.x, -1.0, 1.0);
+
     if (velocity.x == 0)
         return;
 
@@ -76,7 +90,9 @@ fn updatePlayers(query: Query(.{ *Transform, *const Player }), input: Resource(*
     if (iter.next()) |components| {
         const transform, const player = components;
 
-        _ = transform.position.addAssign(&Vec3.scale(velocity, player.speed * delta));
+        const pos = transform.position.addAssign(&Vec3.scale(velocity, player.speed * delta));
+
+        std.log.debug("player position: {f}", .{pos});
     }
 }
 
@@ -98,20 +114,21 @@ fn updateLifetime(query: Query(.{*Lifetime})) void {
     }
 }
 
-fn benchmark(time: Resource(*const Time)) void {
-    std.log.debug("elapsed {any} ms", .{time.deltaMs()});
-}
+//fn benchmark(time: Resource(*const Time)) void {
+//    std.log.debug("elapsed {any} ms", .{time.deltaMs()});
+//}
 
 fn initWorld(world: Resource(*World)) !void {
-    for (0..4096) |_| {
-        _ = try world.spawn(.{
-            Transform{},
-            Velocity{},
-            Player{},
-            Spin{},
-            Lifetime{},
-        });
-    }
+    //for (0..4096) |_| {
+    _ = try world.spawn(.{
+        Transform{},
+        Velocity{},
+        Player{},
+        Spin{},
+        Lifetime{},
+    });
+    std.log.debug("Spawned player", .{});
+    //}
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -125,7 +142,7 @@ pub fn main(init: std.process.Init) !void {
     var app = try createApp(GlfwPlatform, config, init.io);
     defer app.deinit();
 
-    _ = try app.initResource(Renderer);
+    //_ = try app.initResource(Renderer);
 
     _ = try app.register(Schedule.Start.pre(.{}), initWorld);
 
@@ -135,7 +152,7 @@ pub fn main(init: std.process.Init) !void {
     _ = try app.register(Schedule.Update.main(.{}), updateSpin);
     _ = try app.register(Schedule.Update.main(.{}), updateLifetime);
 
-    _ = try app.register(Schedule.Update.post(.{}), benchmark);
+    //_ = try app.register(Schedule.Update.post(.{}), benchmark);
 
     try app.run();
 

@@ -38,6 +38,7 @@ pub const VulkanContext = struct {
 
         return .{
             .instance = instance,
+            .instance_wrapper = instance_wrapper,
         };
     }
 
@@ -60,7 +61,7 @@ pub const VulkanContext = struct {
             .pp_enabled_extension_names = extensions.ptr,
         };
 
-        try vkb.createInstance(&create_info, null);
+        return try vkb.createInstance(&create_info, null);
     }
 
     fn deinit(_: *VulkanContext) void {}

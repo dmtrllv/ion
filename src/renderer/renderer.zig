@@ -19,6 +19,8 @@ pub const Renderer = struct {
         var arena = std.heap.ArenaAllocator.init(ctx.allocator());
         defer arena.deinit();
 
+        const window = try ctx.getResource(Window);
+
         const temp = arena.allocator();
 
         const allocated = try temp.alloc(Test, 1);
@@ -27,7 +29,7 @@ pub const Renderer = struct {
 
         _ = try ctx.register(Schedule.Render.main(.{}), render);
 
-        const context = try VulkanContext.init(temp);
+        const context = try VulkanContext.init(temp, window.handle);
 
         return .{
             .allocator = ctx.allocator(),
@@ -38,5 +40,6 @@ pub const Renderer = struct {
 };
 
 fn render(_: Resource(*Renderer), window: Resource(*Window)) void {
-    std.log.debug("render {any}", .{window});
+    //std.log.debug("render {any}", .{window});
+    _ = window;
 }

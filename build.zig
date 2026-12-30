@@ -24,6 +24,10 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    platform.addAnonymousImport("gamecontrollerdb", .{
+        .root_source_file = b.path("assets/gamecontrollerdb.txt"),
+    });
+
     platform.addImport("utils", utils);
     platform.addImport("ecs", ecs);
 

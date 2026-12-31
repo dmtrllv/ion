@@ -56,6 +56,7 @@ pub const GlfwPlatform = struct {
         _ = glfw.setErrorCallback(errorCallback);
 
         try glfw.init();
+        errdefer glfw.terminate();
 
         if (!glfw.Gamepad.updateMappings(GAMEPAD_MAPPINGS))
             return error.GamepadMappingFailed;

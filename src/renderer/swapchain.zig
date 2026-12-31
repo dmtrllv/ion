@@ -16,6 +16,7 @@ pub const Swapchain = struct {
     image_views: []vk.ImageView,
     frame_buffers: []vk.Framebuffer,
     render_finished: []vk.Semaphore,
+    framebuffer_count: usize,
 
     pub fn init(setup_allocator: std.mem.Allocator, allocator: std.mem.Allocator, instance: *const Instance, physical_device: *const PhysicalDevice, device: *const Device, surface: *const Surface, window: *glfw.Window) !Swapchain {
         const capabilities = try instance.wrapper.getPhysicalDeviceSurfaceCapabilitiesKHR(physical_device.handle, surface.handle);
@@ -152,13 +153,14 @@ pub const Swapchain = struct {
             .image_views = image_views,
             .frame_buffers = frame_buffers,
             .render_finished = render_finished,
+            .framebuffer_count = 0,
         };
     }
 
     pub fn initFrameBuffers(self: *Swapchain, device: *Device, render_pass: vk.RenderPass) !void {
-        var framebuffer_count: usize = 0;
+        self.framebuffer_count = 0;
         errdefer {
-            for (self.frame_buffers[0..framebuffer_count]) |framebuffer| {
+            for (self.frame_buffers[0..self.framebuffer_count]) |framebuffer| {
                 device.wrapper.destroyFramebuffer(device.handle, framebuffer, null);
             }
         }
@@ -174,7 +176,7 @@ pub const Swapchain = struct {
             };
 
             self.frame_buffers[i] = try device.wrapper.createFramebuffer(device.handle, &framebuffer_create_info, null);
-            framebuffer_count += 1;
+            self.framebuffer_count += 1;
         }
     }
 

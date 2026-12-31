@@ -330,7 +330,7 @@ pub fn InternalApp(comptime PlatformType: type) type {
 
             info.* = .{
                 .ptr = @ptrCast(resource),
-                .deinit = null,
+                .deinit = deinit_fn,
             };
 
             try self.resources.put(gpa, name, info);

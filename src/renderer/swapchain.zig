@@ -15,6 +15,7 @@ pub const Swapchain = struct {
     images: []vk.Image,
     image_views: []vk.ImageView,
     frame_buffers: []vk.Framebuffer,
+    render_finished: []vk.Semaphore,
 
     pub fn init(setup_allocator: std.mem.Allocator, allocator: std.mem.Allocator, instance: *const Instance, physical_device: *const PhysicalDevice, device: *const Device, surface: *const Surface, window: *glfw.Window) !Swapchain {
         const capabilities = try instance.wrapper.getPhysicalDeviceSurfaceCapabilitiesKHR(physical_device.handle, surface.handle);
@@ -125,6 +126,23 @@ pub const Swapchain = struct {
         const frame_buffers = try allocator.alloc(vk.Framebuffer, resolved_image_count);
         errdefer allocator.free(frame_buffers);
 
+        const render_finished = try allocator.alloc(vk.Semaphore, resolved_image_count);
+        errdefer allocator.free(render_finished);
+
+        var semaphore_count: usize = 0;
+        errdefer {
+            for (render_finished[0..semaphore_count]) |semaphore| {
+                device.wrapper.destroySemaphore(device.handle, semaphore, null);
+            }
+        }
+
+        const semaphore_info = vk.SemaphoreCreateInfo{};
+
+        for (render_finished) |*semaphore| {
+            semaphore.* = try device.wrapper.createSemaphore(device.handle, &semaphore_info, null);
+            semaphore_count += 1;
+        }
+
         return .{
             .capabilities = capabilities,
             .extent = extent,
@@ -133,6 +151,7 @@ pub const Swapchain = struct {
             .images = resolved_images,
             .image_views = image_views,
             .frame_buffers = frame_buffers,
+            .render_finished = render_finished,
         };
     }
 
@@ -164,6 +183,11 @@ pub const Swapchain = struct {
             device.wrapper.destroyFramebuffer(device.handle, framebuffer, null);
         }
         allocator.free(self.frame_buffers);
+
+        for (self.render_finished) |semaphore| {
+            device.wrapper.destroySemaphore(device.handle, semaphore, null);
+        }
+        allocator.free(self.render_finished);
 
         for (self.image_views) |image_view| {
             device.wrapper.destroyImageView(device.handle, image_view, null);

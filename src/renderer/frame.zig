@@ -5,7 +5,6 @@ const Device = @import("device.zig").Device;
 pub const FrameContext = struct {
     command_buffer: vk.CommandBuffer,
     image_available: vk.Semaphore,
-    render_finished: vk.Semaphore,
     in_flight: vk.Fence,
 
     pub fn init(device: *Device, command_pool: *vk.CommandPool) !FrameContext {
@@ -13,9 +12,6 @@ pub const FrameContext = struct {
 
         const image_available = try device.wrapper.createSemaphore(device.handle, &semaphore_info, null);
         errdefer device.wrapper.destroySemaphore(device.handle, image_available, null);
-
-        const render_finished = try device.wrapper.createSemaphore(device.handle, &semaphore_info, null);
-        errdefer device.wrapper.destroySemaphore(device.handle, render_finished, null);
 
         const fence_info = vk.FenceCreateInfo{
             .flags = .{
@@ -38,7 +34,6 @@ pub const FrameContext = struct {
         return .{
             .command_buffer = command_buffer,
             .image_available = image_available,
-            .render_finished = render_finished,
             .in_flight = in_flight,
         };
     }
@@ -46,7 +41,6 @@ pub const FrameContext = struct {
     pub fn deinit(self: *FrameContext, device: *Device, command_pool: *vk.CommandPool) void {
         device.wrapper.freeCommandBuffers(device.handle, command_pool.*, &.{self.command_buffer});
         device.wrapper.destroySemaphore(device.handle, self.image_available, null);
-        device.wrapper.destroySemaphore(device.handle, self.render_finished, null);
         device.wrapper.destroyFence(device.handle, self.in_flight, null);
     }
 };

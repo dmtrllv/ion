@@ -85,7 +85,7 @@ pub const Renderer = struct {
 
         return .{
             .allocator = ctx.allocator(),
-            .window = try ctx.getResource(Window),
+            .window = window,
             .instance = instance,
             .surface = surface,
             .physical_device = physical_device,
@@ -148,14 +148,91 @@ pub const Renderer = struct {
     }
 
     pub fn deinit(self: *Renderer) void {
+        self.device.wrapper.deviceWaitIdle(self.device.handle) catch {};
+
         self.swapchain.deinit(self.allocator, &self.device);
+
+        self.device.wrapper.destroyRenderPass(self.device.handle, self.render_pass, null);
+
+        for (&self.frames) |*frame| {
+            frame.deinit(&self.device, &self.command_pool);
+        }
+
+        self.device.wrapper.destroyCommandPool(self.device.handle, self.command_pool, null);
+
         self.device.deinit();
         self.surface.deinit(&self.instance);
         self.instance.deinit();
     }
 };
 
-fn render(_: Resource(*Renderer), window: Resource(*Window)) void {
-    //std.log.debug("render {any}", .{window});
-    _ = window;
+fn render(self: Resource(*Renderer), _: Resource(*Window)) void {
+    const frame = &self.frames[self.current_frame];
+
+    _ = self.device.wrapper.waitForFences(self.device.handle, &.{frame.in_flight}, .true, std.math.maxInt(u64)) catch return;
+
+    const image_index = self.device.wrapper.acquireNextImageKHR(self.device.handle, self.swapchain.handle, std.math.maxInt(u64), frame.image_available, .null) catch return;
+
+    const render_finished = self.swapchain.render_finished[image_index.image_index];
+
+    _ = self.device.wrapper.resetFences(self.device.handle, &.{frame.in_flight}) catch return;
+
+    const begin_info = vk.CommandBufferBeginInfo{
+        .flags = .{},
+    };
+
+    self.device.wrapper.beginCommandBuffer(frame.command_buffer, &begin_info) catch return;
+
+    const clear_values = [_]vk.ClearValue{
+        .{
+            .color = .{
+                .float_32 = .{ 0.02, 0.02, 0.02, 1.0 },
+            },
+        },
+    };
+
+    const render_pass_begin_info = vk.RenderPassBeginInfo{
+        .render_pass = self.render_pass,
+        .framebuffer = self.swapchain.frame_buffers[image_index.image_index],
+        .render_area = .{
+            .offset = .{ .x = 0, .y = 0 },
+            .extent = self.swapchain.extent,
+        },
+        .clear_value_count = 1,
+        .p_clear_values = @ptrCast(&clear_values),
+    };
+
+    self.device.wrapper.cmdBeginRenderPass(frame.command_buffer, &render_pass_begin_info, .@"inline");
+
+    self.device.wrapper.cmdEndRenderPass(frame.command_buffer);
+
+    self.device.wrapper.endCommandBuffer(frame.command_buffer) catch return;
+
+    const wait_stages = [_]vk.PipelineStageFlags{
+        .{ .color_attachment_output = true },
+    };
+
+    const submit_info = vk.SubmitInfo{
+        .wait_semaphore_count = 1,
+        .p_wait_semaphores = @ptrCast(&frame.image_available),
+        .p_wait_dst_stage_mask = @ptrCast(&wait_stages),
+        .command_buffer_count = 1,
+        .p_command_buffers = @ptrCast(&frame.command_buffer),
+        .signal_semaphore_count = 1,
+        .p_signal_semaphores = @ptrCast(&render_finished),
+    };
+
+    self.device.wrapper.queueSubmit(self.device.queue, &.{submit_info}, frame.in_flight) catch return;
+
+    const present_info = vk.PresentInfoKHR{
+        .wait_semaphore_count = 1,
+        .p_wait_semaphores = @ptrCast(&render_finished),
+        .swapchain_count = 1,
+        .p_swapchains = @ptrCast(&self.swapchain.handle),
+        .p_image_indices = @ptrCast(&image_index.image_index),
+    };
+
+    _ = self.device.wrapper.queuePresentKHR(self.device.queue, &present_info) catch return;
+
+    self.current_frame = (self.current_frame + 1) % self.frames.len;
 }

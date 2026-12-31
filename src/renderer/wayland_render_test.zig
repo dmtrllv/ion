@@ -1,161 +1,11 @@
 //pub const Vulkan = struct {
-//    allocator: std.mem.Allocator,
-
-//    instance: vk.Instance,
-//    surface: vk.SurfaceKHR,
-//    vki: vk.InstanceWrapper,
-
-//    physical_device: vk.PhysicalDevice,
-//    device: vk.Device,
-//    vkd: vk.DeviceWrapper,
-
-//    queue: vk.Queue,
-//    queue_family: u32,
-
-//    swapchain: vk.SwapchainKHR,
-//    images: []vk.Image,
-//    image_views: []vk.ImageView,
-
 //    render_pass: vk.RenderPass,
 //    framebuffers: []vk.Framebuffer,
 
 //    command_pool: vk.CommandPool,
 //    command_buffers: []vk.CommandBuffer,
 
-//    image_available: vk.Semaphore,
-//    render_finished: vk.Semaphore,
-//    in_flight: vk.Fence,
-
-//    format: vk.Format,
-//    extent: vk.Extent2D,
-
 //    pub fn init(window: *glfw.Window) !Vulkan {
-//        const capabilities = try vki.getPhysicalDeviceSurfaceCapabilitiesKHR(
-//            physical_device,
-//            surface,
-//        );
-
-//        var format_count: u32 = 0;
-
-//        _ = try vki.getPhysicalDeviceSurfaceFormatsKHR(
-//            physical_device,
-//            surface,
-//            &format_count,
-//            null,
-//        );
-
-//        const formats = try allocator.alloc(vk.SurfaceFormatKHR, format_count);
-
-//        _ = try vki.getPhysicalDeviceSurfaceFormatsKHR(
-//            physical_device,
-//            surface,
-//            &format_count,
-//            formats.ptr,
-//        );
-//        defer allocator.free(formats);
-
-//        if (formats.len == 0)
-//            return error.NoSurfaceFormats;
-
-//        var surface_format = formats[0];
-
-//        for (formats) |candidate| {
-//            if (candidate.format == .b8g8r8a8_srgb and
-//                candidate.color_space == .srgb_nonlinear_khr)
-//            {
-//                surface_format = candidate;
-//                break;
-//            }
-//        }
-
-//        var extent = capabilities.current_extent;
-
-//        if (extent.width == std.math.maxInt(u32)) {
-//            const framebuffer_size = window.getFramebufferSize();
-
-//            extent.width = @intCast(@max(1, framebuffer_size[0]));
-//            extent.height = @intCast(@max(1, framebuffer_size[1]));
-
-//            extent.width = @min(
-//                @max(extent.width, capabilities.min_image_extent.width),
-//                capabilities.max_image_extent.width,
-//            );
-
-//            extent.height = @min(
-//                @max(extent.height, capabilities.min_image_extent.height),
-//                capabilities.max_image_extent.height,
-//            );
-//        }
-
-//        var image_count = capabilities.min_image_count + 1;
-
-//        if (capabilities.max_image_count > 0) {
-//            image_count = @min(image_count, capabilities.max_image_count);
-//        }
-
-//        const swapchainInfo = vk.SwapchainCreateInfoKHR{
-//            .surface = surface,
-//            .min_image_count = image_count,
-//            .image_format = surface_format.format,
-//            .image_color_space = surface_format.color_space,
-//            .image_extent = extent,
-//            .image_array_layers = 1,
-//            .image_usage = .{
-//                .color_attachment = true,
-//            },
-//            .image_sharing_mode = .exclusive,
-//            .pre_transform = capabilities.current_transform,
-//            .composite_alpha = .{ .opaque_khr = true },
-//            .present_mode = .fifo_khr,
-//            .clipped = @fromBackingInt(@intCast(1)),
-//        };
-
-//        const swapchain = try vkd.createSwapchainKHR(device, &swapchainInfo, null);
-
-//        errdefer vkd.destroySwapchainKHR(device, swapchain, null);
-
-//        _ = try vkd.getSwapchainImagesKHR(
-//            device,
-//            swapchain,
-//            &image_count,
-//            null,
-//        );
-
-//        const images = try allocator.alloc(vk.Image, image_count);
-
-//        _ = try vkd.getSwapchainImagesKHR(
-//            device,
-//            swapchain,
-//            &image_count,
-//            images.ptr,
-//        );
-
-//        const image_views = try allocator.alloc(vk.ImageView, images.len);
-
-//        for (images, 0..) |image, i| {
-//            const t = vk.ImageViewCreateInfo{
-//                .image = image,
-//                .view_type = .@"2d",
-//                .format = surface_format.format,
-//                .components = .{
-//                    .r = .identity,
-//                    .g = .identity,
-//                    .b = .identity,
-//                    .a = .identity,
-//                },
-//                .subresource_range = .{
-//                    .aspect_mask = .{
-//                        .color = true,
-//                    },
-//                    .base_mip_level = 0,
-//                    .level_count = 1,
-//                    .base_array_layer = 0,
-//                    .layer_count = 1,
-//                },
-//            };
-//            image_views[i] = try vkd.createImageView(device, &t, null);
-//        }
-
 //        const attachment = vk.AttachmentDescription{
 //            .format = surface_format.format,
 //            .samples = .{ .@"1" = true },
@@ -301,54 +151,12 @@
 //            try vkd.endCommandBuffer(command_buffer);
 //        }
 
-//        const semaphore_info = vk.SemaphoreCreateInfo{};
-
-//        const image_available = try vkd.createSemaphore(
-//            device,
-//            &semaphore_info,
-//            null,
-//        );
-
-//        const render_finished = try vkd.createSemaphore(
-//            device,
-//            &semaphore_info,
-//            null,
-//        );
-
-//        const fence_info = vk.FenceCreateInfo{
-//            .flags = .{
-//                .signaled = true,
-//            },
-//        };
-
-//        const in_flight = try vkd.createFence(
-//            device,
-//            &fence_info,
-//            null,
-//        );
-
 //        return .{
-//            .allocator = allocator,
-//            .instance = instance,
-//            .surface = surface,
-//            .vki = vki,
-//            .physical_device = physical_device,
-//            .device = device,
-//            .vkd = vkd,
-//            .queue = queue,
-//            .queue_family = queue_family,
-//            .swapchain = swapchain,
-//            .images = images,
-//            .image_views = image_views,
+
 //            .render_pass = render_pass,
 //            .framebuffers = framebuffers,
 //            .command_pool = command_pool,
 //            .command_buffers = command_buffers,
-//            .image_available = image_available,
-//            .render_finished = render_finished,
-//            .in_flight = in_flight,
-//            .format = surface_format.format,
-//            .extent = extent,
 //        };
 //    }
 
